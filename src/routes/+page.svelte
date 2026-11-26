@@ -33,17 +33,17 @@
 			<Technos />
 		</section>
 
-		<!---------- PROJECTS ---------->
-		<section class="mb-12">
-			<Title title={$translations.navigation?.projects || 'Featured Projects'} />
-			<Projects />
-		</section>
-
 		<!---------- ACADEMICS ---------->
 		<section class="mb-12">
 			<Title title={$translations.navigation?.academics || 'Academics'} />
 
 			<Academics />
+		</section>
+
+		<!---------- PROJECTS ---------->
+		<section class="mb-12">
+			<Title title={$translations.navigation?.projects || 'Personal Projects'} />
+			<Projects />
 		</section>
 	</main>
 </div>

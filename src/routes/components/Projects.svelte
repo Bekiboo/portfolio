@@ -9,7 +9,7 @@
 	{/each}
 </div>
 
-{#snippet Project(project: { title: any; href: any; src: any; desc: any; gitUrl: any; tags: any })}
+{#snippet Project(project: { title: any; href: any; src: any; desc: any; gitUrl?: string; tags: any })}
 	<div class="space-y-2">
 	<div class="flex items-start justify-between gap-4">
 		<div class="flex items-start gap-3 text-blue-400 hover:text-blue-300">
@@ -31,6 +31,7 @@
 				</a>
 			</div>
 		</div>
+		{#if project.gitUrl}
 		<a
 			target="_blank"
 			href={project.gitUrl}
@@ -39,6 +40,7 @@
 		>
 			<IconBrandGithub size={20} />
 		</a>
+		{/if}
 	</div>
 	<p class="text-sm text-slate-400 pl-13">
 		{project.desc}

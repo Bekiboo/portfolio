@@ -8,46 +8,34 @@
   "navigation": {
     "experience": "Experience",
     "technologies": "Technologies",
-    "projects": "Featured Projects",
+    "projects": "Personal Projects",
     "academics": "Academics"
   },
   "experience": [
     {
       "title": "Full-Stack Engineer",
-  "company": "Ensombl",
-  "location": "Remote",
-  "period": "Nov 2025 – Present",
-  "description": "Architecting a secure logistics and digital identity ecosystem (Certless & Metastate) using SvelteKit, NestJS, and Monorepo patterns.",
-  "highlights": [
-    "Built a high-performance Monorepo (NestJS, SvelteKit, Docker) with Better Auth and Zod-driven type safety.",
-    "Engineered a KYC-first onboarding flow and a Trust Score Service for the Metastate eID Wallet.",
-    "Developed interactive force-directed graphs to visualize signed e-references and social governance data.",
-    "Standardized frontend development with MSW mock APIs and Formsnap/Superforms for 2x faster UI iteration.",
-    "Resolved critical cross-platform mobile bugs (iOS/Android) and implemented platform-specific deep linking.",
-    "Mentored developers and led architectural reviews for major 9000+ LoC system refactors."
-  ]
-    },
-    {
-      "title": "Full-Stack Engineer",
-      "company": "Auvo Digital (Orobo)",
+      "company": "Ensombl (formerly Auvo Digital)",
       "location": "Remote",
-      "period": "Mar 2025 – Sep 2025",
-      "description": "Worked on Orobo, a platform for Digital Product Passports (DPPs) and verifiable credentials.",
+      "period": "Mar 2025 – Nov 2026",
+      "description": "Full-stack development, mainly SvelteKit and NestJS, with PostgreSQL, Stripe billing, OIDC authentication and Docker-based deployments.",
       "highlights": [
-        "Developed full-stack features using Svelte, NestJS, and SQL-based databases",
-        "Built reusable, accessible UI components and contributed to backend APIs and data modeling",
-        "Progressively took ownership of backend responsibilities within the NestJS codebase"
+        "Led <a href=\"https://freightcheck.io/\" target=\"_blank\" rel=\"noreferrer\">FreightCheck</a> (Aug–Oct 2026), a multi-tenant carrier vetting and onboarding platform: planned and reviewed the team's work (three developers and a QA engineer), set scope and priorities, and reported to the founders.",
+        "Built much of the frontend of <a href=\"https://thebannonreport.com/\" target=\"_blank\" rel=\"noreferrer\">The Bannon Report</a>, a carrier vetting app, and its marketing site.",
+        "Built the first version of the <a href=\"https://freightclaims.com/\" target=\"_blank\" rel=\"noreferrer\">FreightClaims</a> frontend, a client project, implementing its full design.",
+        "Worked on the <a href=\"https://play.google.com/store/apps/details?id=foundation.metastate.eid_wallet\" target=\"_blank\" rel=\"noreferrer\">eID Wallet</a> for Metastate, a client: KYC-first onboarding, a trust score service and an interactive graph of signed references.",
+        "At Auvo, built full-stack features for <a href=\"https://orobo.tech/\" target=\"_blank\" rel=\"noreferrer\">Orobo</a>, a platform for Digital Product Passports (DPPs) and verifiable credentials, and took on more of its NestJS backend over time."
       ]
     },
     {
       "title": "Full-Stack Web Developer",
       "company": "Elevatus Foundation",
+      "url": "https://www.elevatus-foundation.org/",
       "location": "",
       "period": "2022 – Present",
       "description": "Designing, building, and maintaining the website of a non-profit supporting trafficked children in Madagascar.",
       "highlights": [
-        "Full ownership from design to production, including a recent complete redesign to improve UX and accessibility",
-        "Implemented a blog system with admin authentication and features supporting donor engagement"
+        "Full ownership from design to production, including a recent complete redesign to improve UX and accessibility.",
+        "Implemented a blog system with admin authentication and features supporting donor engagement."
       ]
     },
     {
@@ -57,19 +45,22 @@
       "period": "2022 – 2024",
       "description": "Contributed to multiple early-stage startups and client projects, often with full-stack ownership, while completing a Bachelor's degree.",
       "highlights": [
-        "Worked in small teams or solo on MVPs and V0 platforms under tight constraints",
-        "Developed strong autonomy, adaptability, and pragmatic problem-solving skills"
+        "Worked in small teams or solo on MVPs and V0 platforms under tight constraints.",
+        "Developed strong autonomy, adaptability, and pragmatic problem-solving skills."
       ]
     }
   ],
   "projects": [
     {
-      "title": "Elevatus Foundation",
-      "href": "https://www.elevatus-foundation.org/",
-      "src": "image/logo-elevatus.svg",
-      "desc": "Website for the Elevatus Foundation, a non-profit organization that provides education for trafficked children in Madagascar.",
-      "gitUrl": "https://github.com/Bekiboo/Elevatus-2.0",
-      "tags": ["Svelte", "Tailwind", "Supabase"]
+      "title": "Nimble Interactive Sheet",
+      "href": "https://nimble-interactive-sheet.vercel.app/",
+      "src": "image/logo-nimble.svg",
+      "desc": "Shared character sheets and dice rolls for the Nimble tabletop RPG. Players join a room by link, no account needed, and sheets and the dice log sync live. The GM gets a party view, a monster library and a combat tracker.",
+      "tags": [
+        "SvelteKit",
+        "Supabase",
+        "Tailwind"
+      ]
     },
     {
       "title": "Sandbox",
@@ -77,26 +68,24 @@
       "src": "image/logo-sandbox.svg",
       "desc": "A collection of small projects and experiments. This website is always evolving and might be prone to bugs.",
       "gitUrl": "https://github.com/Bekiboo/sandbox",
-      "tags": ["Svelte", "Tailwind", "Daisy UI", "Threlte", "Konva"]
-    },
-    {
-      "title": "Orobo",
-      "href": "https://orobo.tech/",
-      "src": "image/logo-orobo.png",
-      "desc": "Public repository of published Digital Product Passports (DPPs)",
-      "gitUrl": "https://github.com/Orobo-Pte-Ltd",
-      "tags": ["Svelte", "Tailwind", "NestJS", "PostgreSQL"]
+      "tags": [
+        "Svelte",
+        "Tailwind",
+        "Daisy UI",
+        "Threlte",
+        "Konva"
+      ]
     }
   ],
   "academics": {
-    "degreeTitle": "Bachelor of Science in Applied Technology",
-    "period": "2024",
-    "gpa": "3.96 GPA",
-    "honor": "Summa Cum Laude",
+    "degreeTitle": "Bachelor of Science in Applied Technology (Web Development major)",
+    "period": "December 2024",
+    "gpa": "GPA 3.96",
+    "honor": "Magna Cum Laude",
     "university": {
-      "name": "Brigham Young University Idaho",
+      "name": "Brigham Young University–Idaho",
       "url": "https://www.byui.edu/"
     },
-    "coursework": "Additional coursework in Web Development, Computer Programming, and Business Analysis"
+    "coursework": "Additional coursework in Computer Programming and Business Analysis"
   }
 }

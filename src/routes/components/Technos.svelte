@@ -4,6 +4,8 @@
 			category: 'Frontend',
 			technos: [
 				'Svelte / SvelteKit',
+				'React / Next.js',
+				'TanStack Query',
 				'TypeScript',
 				'JavaScript',
 				'HTML5 / CSS3',

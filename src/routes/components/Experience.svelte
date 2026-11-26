@@ -3,15 +3,16 @@
 </script>
 
 <div class="space-y-8">
-	{#each $translations.experience || [] as { title, company, location, period, description, highlights }}
+	{#each $translations.experience || [] as { title, company, url, location, period, description, highlights }}
 		<div class="space-y-2">
 			<div>
 				<h3 class="text-lg font-semibold">
-					{title}{#if company}<span class="text-slate-400"> — {company}</span>{/if}
+					{title}{#if company}<span class="text-slate-400"
+						>{' · '}{#if url}<a href={url} target="_blank" rel="noreferrer" class="text-blue-400 hover:text-blue-300 transition-colors">{company}</a>{:else}{company}{/if}</span
+					>{/if}
 				</h3>
 				<p class="text-xs text-slate-500">
-					{#if location}{location} ·
-					{/if}{period}
+					{#if location}{location}{' · '}{/if}{period}
 				</p>
 			</div>
 
@@ -22,7 +23,7 @@
 					{#each highlights as highlight}
 						<li class="flex gap-2">
 							<span class="text-blue-400 text-xs mt-0.5">▸</span>
-							<span>{highlight}</span>
+							<span class="[&_a]:text-blue-400 [&_a:hover]:text-blue-300 [&_a]:transition-colors">{@html highlight}</span>
 						</li>
 					{/each}
 				</ul>

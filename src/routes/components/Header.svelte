@@ -57,7 +57,7 @@
 	</li>
 	<li class="mr-5">
 		<a class="block hover:text-blue-400" href="mailto:{email}" target="_blank" rel="noreferrer"
-			><span class="sr-only">LinkedIn</span>
+			><span class="sr-only">Email</span>
 			<IconMail size={36} stroke={1} color={'currentColor'} />
 		</a>
 	</li>

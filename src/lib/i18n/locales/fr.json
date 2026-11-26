@@ -8,46 +8,34 @@
   "navigation": {
     "experience": "Expérience",
     "technologies": "Technologies",
-    "projects": "Projets en vedette",
+    "projects": "Projets personnels",
     "academics": "Formation"
   },
   "experience": [
     {
       "title": "Ingénieur Full-Stack",
-  "company": "Ensombl",
-  "location": "Remote",
-  "period": "Nov 2025 – Présent",
-  "description": "Architecture d'un écosystème logistique et d'identité numérique (Certless & Metastate) via SvelteKit, NestJS et Monorepo.",
-  "highlights": [
-    "Mise en place d'un Monorepo (NestJS, SvelteKit, Docker) avec Better Auth et sécurité des types via Zod.",
-    "Développement d'un flux d'onboarding KYC et d'un service de 'Trust Score' pour le eID Wallet de Metastate.",
-    "Création de graphes de force interactifs pour visualiser les références signées et les données de gouvernance.",
-    "Standardisation du frontend (MSW, Formsnap, Superforms) pour accélérer les cycles d'itération UI.",
-    "Résolution de bugs critiques sur mobile (iOS/Android) et intégration de deep linking spécifique aux stores.",
-    "Mentorat technique et revues d'architecture sur des refontes majeures (9000+ lignes de code)."
-  ]
-    },
-    {
-      "title": "Ingénieur Full-Stack",
-      "company": "Auvo Digital (Orobo)",
+      "company": "Ensombl (anciennement Auvo Digital)",
       "location": "Remote",
-      "period": "Mar 2025 – Sep 2025",
-      "description": "Travail sur Orobo, une plateforme pour les Passeports Numériques de Produits (DPPs) et les identifiants vérifiables.",
+      "period": "Mar 2025 – Nov 2026",
+      "description": "Développement full-stack, principalement en SvelteKit et NestJS, avec PostgreSQL, facturation Stripe, authentification OIDC et déploiements Docker.",
       "highlights": [
-        "Développement de features full-stack avec Svelte, NestJS et des bases de données SQL",
-        "Construction de composants UI réutilisables et accessibles, contribution aux APIs backend et modélisation de données",
-        "Prise progressive de responsabilités backend dans la codebase NestJS"
+        "Lead sur <a href=\"https://freightcheck.io/\" target=\"_blank\" rel=\"noreferrer\">FreightCheck</a> (août–oct. 2026), une plateforme multi-tenant de vérification et d'onboarding de transporteurs : planification et revue du travail de l'équipe (trois développeurs et un QA), définition du périmètre et des priorités, reporting aux fondateurs.",
+        "Développement d'une grande partie du frontend de <a href=\"https://thebannonreport.com/\" target=\"_blank\" rel=\"noreferrer\">The Bannon Report</a>, une application de vérification de transporteurs, et de son site vitrine.",
+        "Développement de la première version du frontend de <a href=\"https://freightclaims.com/\" target=\"_blank\" rel=\"noreferrer\">FreightClaims</a>, un projet client, en implémentant l'intégralité de son design.",
+        "Travail sur le <a href=\"https://play.google.com/store/apps/details?id=foundation.metastate.eid_wallet\" target=\"_blank\" rel=\"noreferrer\">eID Wallet</a> de Metastate, un client : onboarding KYC, service de score de confiance et graphe interactif de références signées.",
+        "Chez Auvo, développement de features full-stack pour <a href=\"https://orobo.tech/\" target=\"_blank\" rel=\"noreferrer\">Orobo</a>, une plateforme de Passeports Numériques de Produits (DPPs) et d'identifiants vérifiables, avec une prise en charge progressive du backend NestJS."
       ]
     },
     {
       "title": "Développeur Web Full-Stack",
       "company": "Elevatus Foundation",
+      "url": "https://www.elevatus-foundation.org/",
       "location": "",
       "period": "2022 – Présent",
       "description": "Conception, construction et maintenance du site web d'une association supportant les enfants victimes de traite à Madagascar.",
       "highlights": [
-        "Responsabilité complète du design à la production, incluant une refonte récente pour améliorer l'UX et l'accessibilité",
-        "Implémentation d'un système de blog avec authentification admin et features supportant l'engagement des donateurs"
+        "Responsabilité complète du design à la production, incluant une refonte récente pour améliorer l'UX et l'accessibilité.",
+        "Implémentation d'un système de blog avec authentification admin et features supportant l'engagement des donateurs."
       ]
     },
     {
@@ -57,19 +45,22 @@
       "period": "2022 – 2024",
       "description": "Contribution à plusieurs startups en phase de lancement et projets clients, souvent avec une responsabilité full-stack, tout en complétant un Bachelor.",
       "highlights": [
-        "Travail en petites équipes ou en solo sur des MVPs et plateformes V0 sous contraintes serrées",
-        "Développement d'une autonomie forte, adaptabilité et compétences pragmatiques en résolution de problèmes"
+        "Travail en petites équipes ou en solo sur des MVPs et plateformes V0 sous contraintes serrées.",
+        "Développement d'une autonomie forte, adaptabilité et compétences pragmatiques en résolution de problèmes."
       ]
     }
   ],
   "projects": [
     {
-      "title": "Elevatus Foundation",
-      "href": "https://www.elevatus-foundation.org/",
-      "src": "image/logo-elevatus.svg",
-      "desc": "Site web de la Fondation Elevatus, une association qui fournit l'éducation pour les enfants victimes de traite à Madagascar.",
-      "gitUrl": "https://github.com/Bekiboo/Elevatus-2.0",
-      "tags": ["Svelte", "Tailwind", "Supabase"]
+      "title": "Nimble Interactive Sheet",
+      "href": "https://nimble-interactive-sheet.vercel.app/",
+      "src": "image/logo-nimble.svg",
+      "desc": "Fiches de personnage et lancers de dés partagés pour le jeu de rôle Nimble. Les joueurs rejoignent une partie par lien, sans compte, et les fiches et l'historique des dés se synchronisent en direct. Le MJ dispose d'une vue du groupe, d'un bestiaire et d'un suivi de combat.",
+      "tags": [
+        "SvelteKit",
+        "Supabase",
+        "Tailwind"
+      ]
     },
     {
       "title": "Sandbox",
@@ -77,26 +68,24 @@
       "src": "image/logo-sandbox.svg",
       "desc": "Une collection de petits projets et expériences. Ce site est en constante évolution et peut contenir des bugs.",
       "gitUrl": "https://github.com/Bekiboo/sandbox",
-      "tags": ["Svelte", "Tailwind", "Daisy UI", "Threlte", "Konva"]
-    },
-    {
-      "title": "Orobo",
-      "href": "https://orobo.tech/",
-      "src": "image/logo-orobo.png",
-      "desc": "Dépôt public des Passeports Numériques de Produits (DPPs) publiés",
-      "gitUrl": "https://github.com/Orobo-Pte-Ltd",
-      "tags": ["Svelte", "Tailwind", "NestJS", "PostgreSQL"]
+      "tags": [
+        "Svelte",
+        "Tailwind",
+        "Daisy UI",
+        "Threlte",
+        "Konva"
+      ]
     }
   ],
   "academics": {
-    "degreeTitle": "Bachelor of Science en Applied Technology",
-    "period": "2024",
+    "degreeTitle": "Bachelor of Science en Applied Technology (majeure Développement Web)",
+    "period": "Décembre 2024",
     "gpa": "Moyenne 3.96",
-    "honor": "Summa Cum Laude",
+    "honor": "Magna Cum Laude",
     "university": {
-      "name": "Brigham Young University Idaho",
+      "name": "Brigham Young University–Idaho",
       "url": "https://www.byui.edu/"
     },
-    "coursework": "Cours complémentaires en Développement Web, Programmation et Analyse Business"
+    "coursework": "Cours complémentaires en Programmation et Analyse Business"
   }
 }

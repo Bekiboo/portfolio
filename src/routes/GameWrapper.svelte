@@ -167,7 +167,7 @@
 				</div>
 			{:else}
 				<div class="mt-3 font-mono text-[10px] tracking-widest text-slate-500 uppercase">
-					Clic ou touches 1 · 2 · 3 — définitif
+					Clic ou touches 1 · 2 · 3 (définitif)
 				</div>
 			{/if}
 		</div>
@@ -207,7 +207,7 @@
 				{/each}
 				{#if world.shopOffers.length === 0}
 					<div class="py-2 font-mono text-xs tracking-widest text-slate-500">
-						Rien à vendre — tout est au max
+						Rien à vendre, tout est au max
 					</div>
 				{/if}
 			</div>

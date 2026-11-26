@@ -22,9 +22,9 @@
 				<kbd class="hub-key">A</kbd>
 				<kbd class="hub-key">S</kbd>
 				<kbd class="hub-key">D</kbd>
-				<span class="ml-2 text-xs tracking-widest uppercase">/ ZQSD — move</span>
+				<span class="ml-2 text-xs tracking-widest uppercase">/ ZQSD: move</span>
 			</div>
-			<div class="text-xs tracking-widest uppercase">Fire — automatic</div>
+			<div class="text-xs tracking-widest uppercase">Fire: automatic</div>
 		</div>
 
 	<!-- Fixed width so the pedestal (data-spawn platform) stays a constant size whether it reads
