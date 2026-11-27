@@ -28,7 +28,7 @@
 	</h1>
 </a>
 <h2 class="mt-3 text-lg font-medium tracking-tight text-slate-200 sm:text-xl">
-	{$translations.header?.title || 'Software Engineer (Front-End Focused)'}
+	{$translations.header?.title || 'Full-Stack Engineer'}
 </h2>
 <p class="max-w-xs mt-4 mb-8 leading-normal text-slate-400">
 	{$translations.header?.description || 'Full-Stack Engineer...'}

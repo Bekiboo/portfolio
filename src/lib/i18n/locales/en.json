@@ -1,8 +1,8 @@
 {
   "header": {
     "name": "Julien Connault",
-    "title": "Software Engineer (Front-End Focused)",
-    "description": "Full-Stack Engineer with a strong front-end focus, experienced in building end-to-end systems in early-stage startups. I work across UI, API design, authentication, and data modeling, with a focus on maintainable architecture and developer experience.",
+    "title": "Full-Stack Engineer",
+    "description": "Strong front-end focus, experienced in building end-to-end systems in early-stage startups. I work across UI, API design, authentication, and data modeling, with a focus on maintainable architecture and developer experience.",
     "copyEmail": "Copy Email"
   },
   "navigation": {
@@ -32,21 +32,23 @@
       "url": "https://www.elevatus-foundation.org/",
       "location": "",
       "period": "2022 – Present",
-      "description": "Designing, building, and maintaining the website of a non-profit supporting trafficked children in Madagascar.",
+      "description": "Building and maintaining the website and internal tools of a non-profit supporting trafficked children in Madagascar.",
       "highlights": [
-        "Full ownership from design to production, including a recent complete redesign to improve UX and accessibility.",
-        "Implemented a blog system with admin authentication and features supporting donor engagement."
+        "Redesigned the public website in October 2025 from my own design, with online donations and monthly subscriptions through Stripe.",
+        "Built a portal in 2026 for admins and field facilitators that replaces Kobo Toolbox and Excel for tracking the foundation's KPIs: mobile data entry (meals, growth, attendance), child records, CSV exports and an admin dashboard.",
+        "Built with SvelteKit, PostgreSQL (Drizzle) and Better Auth, with admin and staff roles and a blog editor inside the portal."
       ]
     },
     {
-      "title": "Early-Stage Startup & Client Projects",
+      "title": "Freelance Developer",
       "company": "",
       "location": "",
       "period": "2022 – 2024",
-      "description": "Contributed to multiple early-stage startups and client projects, often with full-stack ownership, while completing a Bachelor's degree.",
+      "description": "Client projects, often solo, while completing a Bachelor's degree.",
       "highlights": [
-        "Worked in small teams or solo on MVPs and V0 platforms under tight constraints.",
-        "Developed strong autonomy, adaptability, and pragmatic problem-solving skills."
+        "Digiconseil (Feb–Nov 2024): built the first version of an online marketplace alone and from scratch, so the client could present it to investors. SvelteKit, Supabase, Prisma, Stripe and Tailwind CSS.",
+        "Hozint (Mar–May 2023): in a team of three developers, built screens from designs and improved the UX of an existing business web app.",
+        "Many shorter missions, often around a month, for early-stage startups."
       ]
     }
   ],
@@ -66,14 +68,14 @@
       "title": "Sandbox",
       "href": "https://bekiboo-sandbox.vercel.app/",
       "src": "image/logo-sandbox.svg",
-      "desc": "A collection of small projects and experiments. This website is always evolving and might be prone to bugs.",
+      "desc": "A collection of small experiments: canvas animations (flow fields, particles, metaballs), Three.js scenes like a 3D chess board, and small games such as Game of Life and a memory game.",
       "gitUrl": "https://github.com/Bekiboo/sandbox",
       "tags": [
         "Svelte",
         "Tailwind",
-        "Daisy UI",
+        "DaisyUI",
         "Threlte",
-        "Konva"
+        "Three.js"
       ]
     }
   ],

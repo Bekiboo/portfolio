@@ -28,6 +28,7 @@ export async function loadLanguage(lang: Language) {
 		// Persist language choice
 		if (typeof window !== 'undefined') {
 			localStorage.setItem('preferredLanguage', lang)
+			document.documentElement.lang = lang
 		}
 	} catch (error) {
 		console.error(`Failed to load language: ${lang}`, error)

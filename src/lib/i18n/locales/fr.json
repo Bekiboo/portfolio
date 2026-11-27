@@ -1,8 +1,8 @@
 {
   "header": {
     "name": "Julien Connault",
-    "title": "Ingénieur Logiciel (Focus Front-End)",
-    "description": "Ingénieur Full-Stack avec un focus front-end, expérimenté dans la construction de systèmes end-to-end dans les startups en phase de lancement. Je travaille sur l'UI, la conception d'API, l'authentification et la modélisation de données, en mettant l'accent sur une architecture maintenable et une bonne expérience développeur.",
+    "title": "Ingénieur Full-Stack",
+    "description": "Spécialisé dans le front-end, avec de l'expérience dans la construction de systèmes end-to-end dans les startups en phase de lancement. Je travaille sur l'UI, la conception d'API, l'authentification et la modélisation de données, en mettant l'accent sur une architecture maintenable et une bonne expérience développeur.",
     "copyEmail": "Copier l'email"
   },
   "navigation": {
@@ -32,21 +32,23 @@
       "url": "https://www.elevatus-foundation.org/",
       "location": "",
       "period": "2022 – Présent",
-      "description": "Conception, construction et maintenance du site web d'une association supportant les enfants victimes de traite à Madagascar.",
+      "description": "Conception et maintenance du site et des outils internes d'une association qui aide les enfants victimes de traite à Madagascar.",
       "highlights": [
-        "Responsabilité complète du design à la production, incluant une refonte récente pour améliorer l'UX et l'accessibilité.",
-        "Implémentation d'un système de blog avec authentification admin et features supportant l'engagement des donateurs."
+        "Refonte du site public en octobre 2025 sur mon propre design, avec dons en ligne et abonnements mensuels via Stripe.",
+        "Création en 2026 d'un portail pour les admins et les facilitateurs de terrain, qui remplace Kobo Toolbox et Excel pour suivre les indicateurs de l'association : saisie terrain sur mobile (repas, croissance, présences), dossiers des enfants, exports CSV et tableau de bord admin.",
+        "Réalisé avec SvelteKit, PostgreSQL (Drizzle) et Better Auth, avec des rôles admin et staff et un éditeur de blog intégré au portail."
       ]
     },
     {
-      "title": "Startups en phase de lancement & Projets clients",
+      "title": "Développeur Freelance",
       "company": "",
       "location": "",
       "period": "2022 – 2024",
-      "description": "Contribution à plusieurs startups en phase de lancement et projets clients, souvent avec une responsabilité full-stack, tout en complétant un Bachelor.",
+      "description": "Projets clients, souvent en solo, pendant mon Bachelor.",
       "highlights": [
-        "Travail en petites équipes ou en solo sur des MVPs et plateformes V0 sous contraintes serrées.",
-        "Développement d'une autonomie forte, adaptabilité et compétences pragmatiques en résolution de problèmes."
+        "Digiconseil (fév.–nov. 2024) : développement seul et de zéro de la première version d'une marketplace en ligne, pour permettre au client de la présenter à des investisseurs. SvelteKit, Supabase, Prisma, Stripe et Tailwind CSS.",
+        "Hozint (mars–mai 2023) : dans une équipe de trois développeurs, intégration d'écrans à partir des maquettes et amélioration de l'UX d'une application métier existante.",
+        "De nombreuses missions plus courtes, souvent d'environ un mois, pour des startups en phase de lancement."
       ]
     }
   ],
@@ -66,14 +68,14 @@
       "title": "Sandbox",
       "href": "https://bekiboo-sandbox.vercel.app/",
       "src": "image/logo-sandbox.svg",
-      "desc": "Une collection de petits projets et expériences. Ce site est en constante évolution et peut contenir des bugs.",
+      "desc": "Une collection de petites expériences : animations canvas (flow fields, particules, metaballs), scènes Three.js comme un échiquier en 3D, et petits jeux comme le Jeu de la vie et un jeu de mémoire.",
       "gitUrl": "https://github.com/Bekiboo/sandbox",
       "tags": [
         "Svelte",
         "Tailwind",
-        "Daisy UI",
+        "DaisyUI",
         "Threlte",
-        "Konva"
+        "Three.js"
       ]
     }
   ],

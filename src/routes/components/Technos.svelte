@@ -19,9 +19,9 @@
 				'Node.js',
 				'NestJS',
 				'SQL (PostgreSQL)',
-				'Prisma / TypeORM',
+				'Drizzle / Prisma / TypeORM',
 				'REST APIs',
-				'Auth & RBAC'
+				'Better Auth / OIDC'
 			]
 		},
 		{
@@ -30,7 +30,7 @@
 		},
 		{
 			category: 'Integrations',
-			technos: ['Supabase', 'Stripe', 'Firebase']
+			technos: ['Supabase', 'Stripe']
 		}
 	]
 </script>
