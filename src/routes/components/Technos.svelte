@@ -36,11 +36,11 @@
 </script>
 
 <div class="flex flex-col gap-4">
-	{#each skills as { category, technos }}
+	{#each skills as { category, technos } (category)}
 		<div>
 			<h3 class="mb-2 text-sm font-semibold text-slate-300">{category}</h3>
 			<ul class="flex flex-wrap gap-1.5">
-				{#each technos as techno}
+				{#each technos as techno (techno)}
 					<li
 						class="px-2.5 py-1 text-xs text-slate-400 bg-slate-800/50 rounded transition-colors hover:bg-slate-700/50 hover:text-slate-300"
 					>

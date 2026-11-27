@@ -1,93 +1,83 @@
 {
-  "header": {
-    "name": "Julien Connault",
-    "title": "Ingénieur Full-Stack",
-    "description": "Spécialisé dans le front-end, avec de l'expérience dans la construction de systèmes end-to-end dans les startups en phase de lancement. Je travaille sur l'UI, la conception d'API, l'authentification et la modélisation de données, en mettant l'accent sur une architecture maintenable et une bonne expérience développeur.",
-    "copyEmail": "Copier l'email"
-  },
-  "navigation": {
-    "experience": "Expérience",
-    "technologies": "Technologies",
-    "projects": "Projets personnels",
-    "academics": "Formation"
-  },
-  "experience": [
-    {
-      "title": "Ingénieur Full-Stack",
-      "company": "Ensombl (anciennement Auvo Digital)",
-      "location": "Remote",
-      "period": "Mar 2025 – Nov 2026",
-      "description": "Développement full-stack, principalement en SvelteKit et NestJS, avec PostgreSQL, facturation Stripe, authentification OIDC et déploiements Docker.",
-      "highlights": [
-        "Lead sur <a href=\"https://freightcheck.io/\" target=\"_blank\" rel=\"noreferrer\">FreightCheck</a> (août–oct. 2026), une plateforme multi-tenant de vérification et d'onboarding de transporteurs : planification et revue du travail de l'équipe (trois développeurs et un QA), définition du périmètre et des priorités, reporting aux fondateurs.",
-        "Développement d'une grande partie du frontend de <a href=\"https://thebannonreport.com/\" target=\"_blank\" rel=\"noreferrer\">The Bannon Report</a>, une application de vérification de transporteurs, et de son site vitrine.",
-        "Développement de la première version du frontend de <a href=\"https://freightclaims.com/\" target=\"_blank\" rel=\"noreferrer\">FreightClaims</a>, un projet client, en implémentant l'intégralité de son design.",
-        "Travail sur le <a href=\"https://play.google.com/store/apps/details?id=foundation.metastate.eid_wallet\" target=\"_blank\" rel=\"noreferrer\">eID Wallet</a> de Metastate, un client : onboarding KYC, service de score de confiance et graphe interactif de références signées.",
-        "Chez Auvo, développement de features full-stack pour <a href=\"https://orobo.tech/\" target=\"_blank\" rel=\"noreferrer\">Orobo</a>, une plateforme de Passeports Numériques de Produits (DPPs) et d'identifiants vérifiables, avec une prise en charge progressive du backend NestJS."
-      ]
-    },
-    {
-      "title": "Développeur Web Full-Stack",
-      "company": "Elevatus Foundation",
-      "url": "https://www.elevatus-foundation.org/",
-      "location": "",
-      "period": "2022 – Présent",
-      "description": "Conception et maintenance du site et des outils internes d'une association qui aide les enfants victimes de traite à Madagascar.",
-      "highlights": [
-        "Refonte du site public en octobre 2025 sur mon propre design, avec dons en ligne et abonnements mensuels via Stripe.",
-        "Création en 2026 d'un portail pour les admins et les facilitateurs de terrain, qui remplace Kobo Toolbox et Excel pour suivre les indicateurs de l'association : saisie terrain sur mobile (repas, croissance, présences), dossiers des enfants, exports CSV et tableau de bord admin.",
-        "Réalisé avec SvelteKit, PostgreSQL (Drizzle) et Better Auth, avec des rôles admin et staff et un éditeur de blog intégré au portail."
-      ]
-    },
-    {
-      "title": "Développeur Freelance",
-      "company": "",
-      "location": "",
-      "period": "2022 – 2024",
-      "description": "Projets clients, souvent en solo, pendant mon Bachelor.",
-      "highlights": [
-        "Digiconseil (fév.–nov. 2024) : développement seul et de zéro de la première version d'une marketplace en ligne, pour permettre au client de la présenter à des investisseurs. SvelteKit, Supabase, Prisma, Stripe et Tailwind CSS.",
-        "Hozint (mars–mai 2023) : dans une équipe de trois développeurs, intégration d'écrans à partir des maquettes et amélioration de l'UX d'une application métier existante.",
-        "De nombreuses missions plus courtes, souvent d'environ un mois, pour des startups en phase de lancement."
-      ]
-    }
-  ],
-  "projects": [
-    {
-      "title": "Nimble Interactive Sheet",
-      "href": "https://nimble-interactive-sheet.vercel.app/",
-      "src": "image/logo-nimble.svg",
-      "desc": "Fiches de personnage et lancers de dés partagés pour le jeu de rôle Nimble. Les joueurs rejoignent une partie par lien, sans compte, et les fiches et l'historique des dés se synchronisent en direct. Le MJ dispose d'une vue du groupe, d'un bestiaire et d'un suivi de combat.",
-      "tags": [
-        "SvelteKit",
-        "Supabase",
-        "Tailwind"
-      ]
-    },
-    {
-      "title": "Sandbox",
-      "href": "https://bekiboo-sandbox.vercel.app/",
-      "src": "image/logo-sandbox.svg",
-      "desc": "Une collection de petites expériences : animations canvas (flow fields, particules, metaballs), scènes Three.js comme un échiquier en 3D, et petits jeux comme le Jeu de la vie et un jeu de mémoire.",
-      "gitUrl": "https://github.com/Bekiboo/sandbox",
-      "tags": [
-        "Svelte",
-        "Tailwind",
-        "DaisyUI",
-        "Threlte",
-        "Three.js"
-      ]
-    }
-  ],
-  "academics": {
-    "degreeTitle": "Bachelor of Science en Applied Technology (majeure Développement Web)",
-    "period": "Décembre 2024",
-    "gpa": "Moyenne 3.96",
-    "honor": "Magna Cum Laude",
-    "university": {
-      "name": "Brigham Young University–Idaho",
-      "url": "https://www.byui.edu/"
-    },
-    "coursework": "Cours complémentaires en Programmation et Analyse Business"
-  }
+	"header": {
+		"name": "Julien Connault",
+		"title": "Ingénieur Full-Stack",
+		"description": "Spécialisé dans le front-end, avec de l'expérience dans la construction de systèmes end-to-end dans les startups en phase de lancement. Je travaille sur l'UI, la conception d'API, l'authentification et la modélisation de données, en mettant l'accent sur une architecture maintenable et une bonne expérience développeur.",
+		"copyEmail": "Copier l'email"
+	},
+	"navigation": {
+		"experience": "Expérience",
+		"technologies": "Technologies",
+		"projects": "Projets personnels",
+		"academics": "Formation"
+	},
+	"experience": [
+		{
+			"title": "Ingénieur Full-Stack",
+			"company": "Ensombl (anciennement Auvo Digital)",
+			"location": "Remote",
+			"period": "Mar 2025 – Nov 2026",
+			"description": "Développement full-stack, principalement en SvelteKit et NestJS, avec PostgreSQL, facturation Stripe, authentification OIDC et déploiements Docker.",
+			"highlights": [
+				"Lead sur <a href=\"https://freightcheck.io/\" target=\"_blank\" rel=\"noreferrer\">FreightCheck</a> (août–oct. 2026), une plateforme multi-tenant de vérification et d'onboarding de transporteurs : planification et revue du travail de l'équipe (trois développeurs et un QA), définition du périmètre et des priorités, reporting aux fondateurs.",
+				"Développement d'une grande partie du frontend de <a href=\"https://thebannonreport.com/\" target=\"_blank\" rel=\"noreferrer\">The Bannon Report</a>, une application de vérification de transporteurs, et de son site vitrine.",
+				"Développement de la première version du frontend de <a href=\"https://freightclaims.com/\" target=\"_blank\" rel=\"noreferrer\">FreightClaims</a>, un projet client, en implémentant l'intégralité de son design.",
+				"Travail sur le <a href=\"https://play.google.com/store/apps/details?id=foundation.metastate.eid_wallet\" target=\"_blank\" rel=\"noreferrer\">eID Wallet</a> de Metastate, un client : onboarding KYC, service de score de confiance et graphe interactif de références signées.",
+				"Chez Auvo, développement de features full-stack pour <a href=\"https://orobo.tech/\" target=\"_blank\" rel=\"noreferrer\">Orobo</a>, une plateforme de Passeports Numériques de Produits (DPPs) et d'identifiants vérifiables, avec une prise en charge progressive du backend NestJS."
+			]
+		},
+		{
+			"title": "Développeur Web Full-Stack",
+			"company": "Elevatus Foundation",
+			"url": "https://www.elevatus-foundation.org/",
+			"location": "",
+			"period": "2022 – Présent",
+			"description": "Conception et maintenance du site et des outils internes d'une association qui aide les enfants victimes de traite à Madagascar.",
+			"highlights": [
+				"Refonte du site public en octobre 2025 sur mon propre design, avec dons en ligne et abonnements mensuels via Stripe.",
+				"Création en 2026 d'un portail pour les admins et les facilitateurs de terrain, qui remplace Kobo Toolbox et Excel pour suivre les indicateurs de l'association : saisie terrain sur mobile (repas, croissance, présences), dossiers des enfants, exports CSV et tableau de bord admin.",
+				"Réalisé avec SvelteKit, PostgreSQL (Drizzle) et Better Auth, avec des rôles admin et staff et un éditeur de blog intégré au portail."
+			]
+		},
+		{
+			"title": "Développeur Freelance",
+			"company": "",
+			"location": "",
+			"period": "2022 – 2024",
+			"description": "Projets clients, souvent en solo, pendant mon Bachelor.",
+			"highlights": [
+				"Digiconseil (fév.–nov. 2024) : développement seul et de zéro de la première version d'une marketplace en ligne, pour permettre au client de la présenter à des investisseurs. SvelteKit, Supabase, Prisma, Stripe et Tailwind CSS.",
+				"Hozint (mars–mai 2023) : dans une équipe de trois développeurs, intégration d'écrans à partir des maquettes et amélioration de l'UX d'une application métier existante.",
+				"De nombreuses missions plus courtes, souvent d'environ un mois, pour des startups en phase de lancement."
+			]
+		}
+	],
+	"projects": [
+		{
+			"title": "Nimble Interactive Sheet",
+			"href": "https://nimble-interactive-sheet.vercel.app/",
+			"src": "image/logo-nimble.svg",
+			"desc": "Fiches de personnage et lancers de dés partagés pour le jeu de rôle Nimble. Les joueurs rejoignent une partie par lien, sans compte, et les fiches et l'historique des dés se synchronisent en direct. Le MJ dispose d'une vue du groupe, d'un bestiaire et d'un suivi de combat.",
+			"tags": ["SvelteKit", "Supabase", "Tailwind"]
+		},
+		{
+			"title": "Sandbox",
+			"href": "https://bekiboo-sandbox.vercel.app/",
+			"src": "image/logo-sandbox.svg",
+			"desc": "Une collection de petites expériences : animations canvas (flow fields, particules, metaballs), scènes Three.js comme un échiquier en 3D, et petits jeux comme le Jeu de la vie et un jeu de mémoire.",
+			"gitUrl": "https://github.com/Bekiboo/sandbox",
+			"tags": ["Svelte", "Tailwind", "DaisyUI", "Threlte", "Three.js"]
+		}
+	],
+	"academics": {
+		"degreeTitle": "Bachelor of Science en Applied Technology (majeure Développement Web)",
+		"period": "Décembre 2024",
+		"gpa": "Moyenne 3.96",
+		"honor": "Magna Cum Laude",
+		"university": {
+			"name": "Brigham Young University–Idaho",
+			"url": "https://www.byui.edu/"
+		},
+		"coursework": "Cours complémentaires en Programmation et Analyse Business"
+	}
 }

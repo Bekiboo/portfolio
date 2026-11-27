@@ -5,9 +5,14 @@
 
 <div class="space-y-2">
 	<div>
-		<h3 class="text-lg font-semibold">{$translations.academics?.degreeTitle || 'Bachelor of Science in Applied Technology (Web Development major)'}</h3>
+		<h3 class="text-lg font-semibold">
+			{$translations.academics?.degreeTitle ||
+				'Bachelor of Science in Applied Technology (Web Development major)'}
+		</h3>
 		<p class="text-xs text-slate-400">
-			{$translations.academics?.period || 'December 2024'} · {$translations.academics?.gpa || 'GPA 3.96'} · <span class="text-amber-400">{$translations.academics?.honor || 'Magna Cum Laude'}</span>
+			{$translations.academics?.period || 'December 2024'} · {$translations.academics?.gpa ||
+				'GPA 3.96'} ·
+			<span class="text-amber-400">{$translations.academics?.honor || 'Magna Cum Laude'}</span>
 		</p>
 	</div>
 
@@ -21,6 +26,7 @@
 	</a>
 
 	<div class="text-xs text-slate-500">
-		{$translations.academics?.coursework || 'Additional coursework in Computer Programming and Business Analysis'}
+		{$translations.academics?.coursework ||
+			'Additional coursework in Computer Programming and Business Analysis'}
 	</div>
 </div>

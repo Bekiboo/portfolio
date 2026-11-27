@@ -21,7 +21,6 @@
 	}
 </script>
 
-
 <a href="/">
 	<h1 class="text-4xl font-bold tracking-wider font-bauhaus text-slate-200 sm:text-5xl">
 		{$translations.header?.name || 'Julien Connault'}
@@ -42,7 +41,7 @@
 			target="_blank"
 			rel="noreferrer"
 			><span class="sr-only">GitHub</span>
-			<IconBrandGithub size={36} stroke={1} color={'currentColor'} />
+			<IconBrandGithub size={36} stroke={1} color="currentColor" />
 		</a>
 	</li>
 	<li class="mr-5">
@@ -52,13 +51,13 @@
 			target="_blank"
 			rel="noreferrer"
 			><span class="sr-only">LinkedIn</span>
-			<IconBrandLinkedin size={36} stroke={1} color={'currentColor'} />
+			<IconBrandLinkedin size={36} stroke={1} color="currentColor" />
 		</a>
 	</li>
 	<li class="mr-5">
 		<a class="block hover:text-blue-400" href="mailto:{email}" target="_blank" rel="noreferrer"
 			><span class="sr-only">Email</span>
-			<IconMail size={36} stroke={1} color={'currentColor'} />
+			<IconMail size={36} stroke={1} color="currentColor" />
 		</a>
 	</li>
 </ul>
@@ -80,6 +79,7 @@
 <div class="mt-4">
 	<LanguageSwitcher />
 </div>
+
 <style>
 	/* button {
 		box-shadow:

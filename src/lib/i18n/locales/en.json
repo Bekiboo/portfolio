@@ -1,93 +1,83 @@
 {
-  "header": {
-    "name": "Julien Connault",
-    "title": "Full-Stack Engineer",
-    "description": "Strong front-end focus, experienced in building end-to-end systems in early-stage startups. I work across UI, API design, authentication, and data modeling, with attention to maintainable architecture and developer experience.",
-    "copyEmail": "Copy Email"
-  },
-  "navigation": {
-    "experience": "Experience",
-    "technologies": "Technologies",
-    "projects": "Personal Projects",
-    "academics": "Academics"
-  },
-  "experience": [
-    {
-      "title": "Full-Stack Engineer",
-      "company": "Ensombl (formerly Auvo Digital)",
-      "location": "Remote",
-      "period": "Mar 2025 – Nov 2026",
-      "description": "Full-stack development, mainly SvelteKit and NestJS, with PostgreSQL, Stripe billing, OIDC authentication and Docker-based deployments.",
-      "highlights": [
-        "Led <a href=\"https://freightcheck.io/\" target=\"_blank\" rel=\"noreferrer\">FreightCheck</a> (Aug–Oct 2026), a multi-tenant carrier vetting and onboarding platform: planned and reviewed the team's work (three developers and a QA engineer), set scope and priorities, and reported to the founders.",
-        "Built much of the frontend of <a href=\"https://thebannonreport.com/\" target=\"_blank\" rel=\"noreferrer\">The Bannon Report</a>, a carrier vetting app, and its marketing site.",
-        "Built the first version of the <a href=\"https://freightclaims.com/\" target=\"_blank\" rel=\"noreferrer\">FreightClaims</a> frontend, a client project, implementing its full design.",
-        "Worked on the <a href=\"https://play.google.com/store/apps/details?id=foundation.metastate.eid_wallet\" target=\"_blank\" rel=\"noreferrer\">eID Wallet</a> for Metastate, a client: KYC-first onboarding, a trust score service and an interactive graph of signed references.",
-        "At Auvo, built full-stack features for <a href=\"https://orobo.tech/\" target=\"_blank\" rel=\"noreferrer\">Orobo</a>, a platform for Digital Product Passports (DPPs) and verifiable credentials, and took on more of its NestJS backend over time."
-      ]
-    },
-    {
-      "title": "Full-Stack Web Developer",
-      "company": "Elevatus Foundation",
-      "url": "https://www.elevatus-foundation.org/",
-      "location": "",
-      "period": "2022 – Present",
-      "description": "Building and maintaining the website and internal tools of a non-profit supporting trafficked children in Madagascar.",
-      "highlights": [
-        "Redesigned the public website in October 2025 from my own design, with online donations and monthly subscriptions through Stripe.",
-        "Built a portal in 2026 for admins and field facilitators that replaces Kobo Toolbox and Excel for tracking the foundation's KPIs: mobile data entry (meals, growth, attendance), child records, CSV exports and an admin dashboard.",
-        "Built with SvelteKit, PostgreSQL (Drizzle) and Better Auth, with admin and staff roles and a blog editor inside the portal."
-      ]
-    },
-    {
-      "title": "Freelance Developer",
-      "company": "",
-      "location": "",
-      "period": "2022 – 2024",
-      "description": "Client projects, often solo, while completing a Bachelor's degree.",
-      "highlights": [
-        "Digiconseil (Feb–Nov 2024): built the first version of an online marketplace alone and from scratch, so the client could present it to investors. SvelteKit, Supabase, Prisma, Stripe and Tailwind CSS.",
-        "Hozint (Mar–May 2023): in a team of three developers, built screens from designs and improved the UX of an existing business web app.",
-        "Many shorter missions, often around a month, for early-stage startups."
-      ]
-    }
-  ],
-  "projects": [
-    {
-      "title": "Nimble Interactive Sheet",
-      "href": "https://nimble-interactive-sheet.vercel.app/",
-      "src": "image/logo-nimble.svg",
-      "desc": "Shared character sheets and dice rolls for the Nimble tabletop RPG. Players join a room by link, no account needed, and sheets and the dice log sync live. The GM gets a party view, a monster library and a combat tracker.",
-      "tags": [
-        "SvelteKit",
-        "Supabase",
-        "Tailwind"
-      ]
-    },
-    {
-      "title": "Sandbox",
-      "href": "https://bekiboo-sandbox.vercel.app/",
-      "src": "image/logo-sandbox.svg",
-      "desc": "A collection of small experiments: canvas animations (flow fields, particles, metaballs), Three.js scenes like a 3D chess board, and small games such as Game of Life and a memory game.",
-      "gitUrl": "https://github.com/Bekiboo/sandbox",
-      "tags": [
-        "Svelte",
-        "Tailwind",
-        "DaisyUI",
-        "Threlte",
-        "Three.js"
-      ]
-    }
-  ],
-  "academics": {
-    "degreeTitle": "Bachelor of Science in Applied Technology (Web Development major)",
-    "period": "December 2024",
-    "gpa": "GPA 3.96",
-    "honor": "Magna Cum Laude",
-    "university": {
-      "name": "Brigham Young University–Idaho",
-      "url": "https://www.byui.edu/"
-    },
-    "coursework": "Additional coursework in Computer Programming and Business Analysis"
-  }
+	"header": {
+		"name": "Julien Connault",
+		"title": "Full-Stack Engineer",
+		"description": "Strong front-end focus, experienced in building end-to-end systems in early-stage startups. I work across UI, API design, authentication, and data modeling, with attention to maintainable architecture and developer experience.",
+		"copyEmail": "Copy Email"
+	},
+	"navigation": {
+		"experience": "Experience",
+		"technologies": "Technologies",
+		"projects": "Personal Projects",
+		"academics": "Academics"
+	},
+	"experience": [
+		{
+			"title": "Full-Stack Engineer",
+			"company": "Ensombl (formerly Auvo Digital)",
+			"location": "Remote",
+			"period": "Mar 2025 – Nov 2026",
+			"description": "Full-stack development, mainly SvelteKit and NestJS, with PostgreSQL, Stripe billing, OIDC authentication and Docker-based deployments.",
+			"highlights": [
+				"Led <a href=\"https://freightcheck.io/\" target=\"_blank\" rel=\"noreferrer\">FreightCheck</a> (Aug–Oct 2026), a multi-tenant carrier vetting and onboarding platform: planned and reviewed the team's work (three developers and a QA engineer), set scope and priorities, and reported to the founders.",
+				"Built much of the frontend of <a href=\"https://thebannonreport.com/\" target=\"_blank\" rel=\"noreferrer\">The Bannon Report</a>, a carrier vetting app, and its marketing site.",
+				"Built the first version of the <a href=\"https://freightclaims.com/\" target=\"_blank\" rel=\"noreferrer\">FreightClaims</a> frontend, a client project, implementing its full design.",
+				"Worked on the <a href=\"https://play.google.com/store/apps/details?id=foundation.metastate.eid_wallet\" target=\"_blank\" rel=\"noreferrer\">eID Wallet</a> for Metastate, a client: KYC-first onboarding, a trust score service and an interactive graph of signed references.",
+				"At Auvo, built full-stack features for <a href=\"https://orobo.tech/\" target=\"_blank\" rel=\"noreferrer\">Orobo</a>, a platform for Digital Product Passports (DPPs) and verifiable credentials, and took on more of its NestJS backend over time."
+			]
+		},
+		{
+			"title": "Full-Stack Web Developer",
+			"company": "Elevatus Foundation",
+			"url": "https://www.elevatus-foundation.org/",
+			"location": "",
+			"period": "2022 – Present",
+			"description": "Building and maintaining the website and internal tools of a non-profit supporting trafficked children in Madagascar.",
+			"highlights": [
+				"Redesigned the public website in October 2025 from my own design, with online donations and monthly subscriptions through Stripe.",
+				"Built a portal in 2026 for admins and field facilitators that replaces Kobo Toolbox and Excel for tracking the foundation's KPIs: mobile data entry (meals, growth, attendance), child records, CSV exports and an admin dashboard.",
+				"Built with SvelteKit, PostgreSQL (Drizzle) and Better Auth, with admin and staff roles and a blog editor inside the portal."
+			]
+		},
+		{
+			"title": "Freelance Developer",
+			"company": "",
+			"location": "",
+			"period": "2022 – 2024",
+			"description": "Client projects, often solo, while completing a Bachelor's degree.",
+			"highlights": [
+				"Digiconseil (Feb–Nov 2024): built the first version of an online marketplace alone and from scratch, so the client could present it to investors. SvelteKit, Supabase, Prisma, Stripe and Tailwind CSS.",
+				"Hozint (Mar–May 2023): in a team of three developers, built screens from designs and improved the UX of an existing business web app.",
+				"Many shorter missions, often around a month, for early-stage startups."
+			]
+		}
+	],
+	"projects": [
+		{
+			"title": "Nimble Interactive Sheet",
+			"href": "https://nimble-interactive-sheet.vercel.app/",
+			"src": "image/logo-nimble.svg",
+			"desc": "Shared character sheets and dice rolls for the Nimble tabletop RPG. Players join a room by link, no account needed, and sheets and the dice log sync live. The GM gets a party view, a monster library and a combat tracker.",
+			"tags": ["SvelteKit", "Supabase", "Tailwind"]
+		},
+		{
+			"title": "Sandbox",
+			"href": "https://bekiboo-sandbox.vercel.app/",
+			"src": "image/logo-sandbox.svg",
+			"desc": "A collection of small experiments: canvas animations (flow fields, particles, metaballs), Three.js scenes like a 3D chess board, and small games such as Game of Life and a memory game.",
+			"gitUrl": "https://github.com/Bekiboo/sandbox",
+			"tags": ["Svelte", "Tailwind", "DaisyUI", "Threlte", "Three.js"]
+		}
+	],
+	"academics": {
+		"degreeTitle": "Bachelor of Science in Applied Technology (Web Development major)",
+		"period": "December 2024",
+		"gpa": "GPA 3.96",
+		"honor": "Magna Cum Laude",
+		"university": {
+			"name": "Brigham Young University–Idaho",
+			"url": "https://www.byui.edu/"
+		},
+		"coursework": "Additional coursework in Computer Programming and Business Analysis"
+	}
 }
