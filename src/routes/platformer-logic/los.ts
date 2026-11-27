@@ -2,7 +2,7 @@ import type { Enemy } from './Enemy'
 import type { Platform } from './Platform'
 import { enemiesStore } from '$lib/stores'
 
-// Anything that aims: the player or a friendly turret. Only its centre matters.
+// Anything that aims. Only its centre matters.
 type AimSource = { pos: { x: number; y: number }; width: number; height: number }
 
 // Line-of-sight / auto-aim geometry: pick a target the shooter can actually hit,
@@ -52,7 +52,7 @@ const firingBlocked = (
 }
 
 // Nearest enemy with a clear line of fire within `maxDist` (default unlimited). Used by
-// player auto-aim and friendly turrets. null if none can be hit.
+// player auto-aim. null if none can be hit.
 export const nearestEnemy = (
 	source: AimSource,
 	platforms: Platform[],

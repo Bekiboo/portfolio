@@ -1,17 +1,8 @@
-// Data-driven weapon registry: splits a *weapon* from a *character* (a chassis). The player
-// carries up to two weapons (one per side), each aiming at the nearest enemy to ITS OWN muzzle.
-// Archetypes differ mechanically (cadence, bolt count, spread, range, speed), not just by skin.
-// Adding a weapon = one entry below + its sprite in spritesData. Most need no dispatch code (the
-// default 'bolt' routine is stat-driven); new firing patterns are selected by `fireMode`.
+// Weapon registry. The player carries up to two weapons, each aiming from its own muzzle. A new
+// weapon is an entry below plus its sprite; new firing patterns go through `fireMode`.
 
 export type WeaponKind =
-	| 'pistol'
-	| 'rifle'
-	| 'shotgun'
-	| 'smg'
-	| 'grenade'
-	| 'flamethrower'
-	| 'laser'
+	'pistol' | 'rifle' | 'shotgun' | 'smg' | 'grenade' | 'flamethrower' | 'laser'
 
 // How a weapon delivers damage. 'bolt' = straight-line projectile fan; 'lob' = ballistic grenade
 // into an area blast; 'beam'/'flame' = continuous weapons resolved in CombatResolver, not projectiles.
@@ -37,6 +28,7 @@ export interface WeaponType {
 	turnRate?: number // 'beam' only: max aim rotation per step (rad) — the laser's slow sweep
 }
 
+// prettier-ignore
 export const WEAPON_TYPES: Record<WeaponKind, WeaponType> = {
 	// Starter — balanced steady single bolt at medium range. Weak at lvl 1 by design; upgrades carry it.
 	pistol: {

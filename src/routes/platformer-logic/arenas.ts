@@ -1,16 +1,13 @@
 import { Platform } from './Platform'
 
-// Hand-authored arenas — the arena layouts are DESIGNED, not procedurally rolled. Coordinates are
-// NORMALISED to the world box: x/y/w are fractions of WORLD_W / WORLD_H, so a layout is
-// resolution-independent and can be tweaked by eye. y is the ledge TOP (0 = world ceiling, 1 =
-// floor). `edge` marks a wall-flush perch the spawn director rides turrets onto — keep one per side
-// if you want turret waves to perch. To add an arena: append an entry to ARENAS; the shuffle-bag
-// picks it up automatically. Reachability is checked in dev (validateArena) so a mis-placed ledge
-// logs a warning instead of silently stranding the player.
+// Hand-made arena layouts. x/y/w are fractions of WORLD_W / WORLD_H; y is the ledge top
+// (0 = ceiling, 1 = floor). `edge` marks a wall-flush perch where turrets spawn. New arenas go in
+// ARENAS; validateArena warns in dev about unreachable ledges.
 export type LedgeSpec = {
 	x: number // left edge, fraction of world width (0..1)
 	y: number // top, fraction of world height (0 = ceiling, 1 = floor)
 	w: number // width, fraction of world width
+	h?: number // height fraction → makes this a tall VERTICAL WALL (wall-jump surface) instead of a ledge
 	edge?: 'left' | 'right' // wall-flush turret perch; omit for a regular interior ledge
 }
 export type Arena = { name: string; ledges: LedgeSpec[] }
@@ -82,11 +79,28 @@ const PONT: Arena = {
 	]
 }
 
-export const ARENAS: Arena[] = [INTRO, TOUR, ILOTS, PONT]
+// A wall-jump shaft: two facing vertical walls (left) you zig-zag up with wall jumps, plus a winding
+// staircase (right) that reaches the same top-left landing — so the arena is climbable WITHOUT the
+// wall-jump relic (stairs), and the shaft is a fast express lane WITH it.
+const PUITS: Arena = {
+	name: 'puits',
+	ledges: [
+		{ x: 0, y: 0.6, w: 0.058, edge: 'left' },
+		{ x: 0.942, y: 0.5, w: 0.058, edge: 'right' },
+		{ x: 0.14, y: 0.34, w: 0.02, h: 0.5 }, // left wall of the shaft
+		{ x: 0.24, y: 0.34, w: 0.02, h: 0.5 }, // right wall of the shaft (gap ≈ 192px to kick across)
+		{ x: 0.12, y: 0.3, w: 0.16 }, // top-of-shaft landing (reached by the shaft OR the stairs)
+		{ x: 0.55, y: 0.84, w: 0.12 }, // staircase (normal route), winding up-left to the landing
+		{ x: 0.7, y: 0.68, w: 0.11 },
+		{ x: 0.52, y: 0.54, w: 0.11 },
+		{ x: 0.3, y: 0.4, w: 0.13 }
+	]
+}
+
+export const ARENAS: Arena[] = [INTRO, TOUR, ILOTS, PONT, PUITS]
 
 // Instantiate an arena into live world-space Platforms. `mirror` flips it horizontally (edges swap
-// sides too) so one authored layout yields two presentations. renderAlpha stays 1; the caller drops
-// it to 0 for the between-wave fade-in.
+// sides too) so one authored layout yields two presentations.
 export function instantiateArena(
 	arena: Arena,
 	W: number,
@@ -96,8 +110,9 @@ export function instantiateArena(
 ): Platform[] {
 	return arena.ledges.map((l) => {
 		const left = mirror ? (1 - l.x - l.w) * W : l.x * W
-		const p = new Platform(l.w * W, thick, l.y * H, left)
+		const p = new Platform(l.w * W, l.h ? l.h * H : thick, l.y * H, left)
 		p.visible = true
+		if (l.h) p.wall = true // a tall spec is a vertical wall, not a ledge
 		if (l.edge) p.edge = mirror ? (l.edge === 'left' ? 'right' : 'left') : l.edge
 		return p
 	})
@@ -108,18 +123,21 @@ export function instantiateArena(
 // rolls a random horizontal mirror. next() refills when the bag empties.
 export function makeArenaBag() {
 	let bag: number[] = []
+	let last = -1
 	const refill = () => {
 		bag = ARENAS.map((_, i) => i)
 		for (let i = bag.length - 1; i > 0; i--) {
 			const j = Math.floor(Math.random() * (i + 1))
 			;[bag[i], bag[j]] = [bag[j], bag[i]]
 		}
+		// The new bag must not open with the arena the old one ended on.
+		if (bag[bag.length - 1] === last) [bag[0], bag[bag.length - 1]] = [bag[bag.length - 1], bag[0]]
 	}
 	return {
 		next(): { arena: Arena; mirror: boolean } {
 			if (!bag.length) refill()
-			const idx = bag.pop() as number
-			return { arena: ARENAS[idx], mirror: Math.random() < 0.5 }
+			last = bag.pop() as number
+			return { arena: ARENAS[last], mirror: Math.random() < 0.5 }
 		}
 	}
 }
@@ -128,9 +146,10 @@ export function makeArenaBag() {
 // below it (another ledge or the floor). Catches authoring slips before they strand the player.
 // Wall-flush edge perches are enemy spawn points, not required to be player-reachable, so skipped.
 export function validateArena(platforms: Platform[], W: number, H: number) {
-	const supports = [...platforms, { left: 0, width: W, top: H }] // floor as a full-width support
+	// Walls need a wall jump to stand on, so they aren't counted as base standing supports.
+	const supports = [...platforms.filter((p) => !p.wall), { left: 0, width: W, top: H }]
 	for (const p of platforms) {
-		if (p.edge) continue
+		if (p.edge || p.wall) continue
 		const reachable = supports.some((s) => {
 			if (s === p) return false
 			const rise = s.top - p.top // support must sit below the ledge…

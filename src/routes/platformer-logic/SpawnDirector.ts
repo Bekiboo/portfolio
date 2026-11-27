@@ -1,18 +1,10 @@
-import { get } from 'svelte/store'
 import { Enemy, ELITE_SIZE_MUL } from './Enemy'
 import { Portal, type PortalPlacement } from './Portal'
 import { Effect } from './Effect'
 import type { Platform } from './Platform'
 import { ENEMY_TYPES, type EnemyKind } from './enemyTypes'
 import { enemiesStore, portalsStore, effectsStore } from '$lib/stores'
-import { wave } from '$lib/game'
-import {
-	waveDef,
-	waveEnemySpeed,
-	waveEnemyHealth,
-	waveContactDamage,
-	type WaveDef
-} from './waves'
+import { waveDef, waveEnemySpeed, waveEnemyHealth, waveContactDamage, type WaveDef } from './waves'
 import type { GameWorld } from './GameWorld.svelte'
 
 const MAX_ACTIVE_PORTALS = 2 // concurrent rifts on the field — keeps spawns clustered and legible
@@ -32,14 +24,17 @@ export class SpawnDirector {
 		const free = perches.filter(
 			(p) =>
 				!enemiesStore.list.some(
-					(e) => e.perched && e.pos.x + e.width / 2 >= p.left && e.pos.x + e.width / 2 <= p.left + p.width
+					(e) =>
+						e.perched &&
+						e.pos.x + e.width / 2 >= p.left &&
+						e.pos.x + e.width / 2 <= p.left + p.width
 				)
 		)
 		return free.length ? free[Math.floor(Math.random() * free.length)] : null
 	}
 
 	private spawnEnemy(kind: EnemyKind) {
-		const w = get(wave)
+		const w = this.gw.run.wave
 		const t = ENEMY_TYPES[kind]
 		// Turrets ride a free wall-flush perch: can't fall, fire inward (Enemy.#updateTurret).
 		// No free perch → fall through to the rolling floor turret below.
@@ -58,17 +53,13 @@ export class SpawnDirector {
 		}
 		// Alternate the side each enemy walks/flies in from.
 		const fromLeft = this.spawnSide++ % 2 === 0
-		// 'onscreen' kinds deploy in view; the rest enter from off the nearest side.
-		const x =
-			t.spawnX === 'onscreen'
-				? this.gw.world.width * (0.15 + Math.random() * 0.7)
-				: fromLeft
-					? -60
-					: this.gw.world.width + 60
+		const x = fromLeft ? -60 : this.gw.world.width + 60
 		// 'air' kinds enter in an altitude band; ground kinds at floor level, offset by their
 		// own height so a tall brute doesn't spawn sunk into the floor.
 		const y =
-			t.spawnY === 'air' ? this.gw.world.height * (t.altitude ?? 0.32) : this.gw.world.height - t.height
+			t.spawnY === 'air'
+				? this.gw.world.height * (t.altitude ?? 0.32)
+				: this.gw.world.height - t.height
 		// Chase kinds scale speed with the wave (waveSpeedMul); fixed kinds use their base.
 		const speed = t.waveSpeedMul != null ? waveEnemySpeed(w) * t.waveSpeedMul : t.speed
 		enemiesStore.add(
@@ -80,9 +71,8 @@ export class SpawnDirector {
 	}
 
 	// --- Portal-based spawning ------------------------------------------------
-	// Each spawn tick assembles a BATCH (up to MAX_HORDE) via the floors/deficit/ground brain, then
-	// tears open a rift to carry it (air/ground rift by kind; turrets perch directly). The rift
-	// telegraphs then pours the pack out clustered, instead of trickling enemies from every edge.
+	// Each spawn tick builds a batch (up to MAX_HORDE) and opens a rift that releases it after a
+	// telegraph. Turrets perch directly instead.
 	private countKind(k: EnemyKind) {
 		return enemiesStore.list.filter((e) => e.kind === k).length
 	}
@@ -91,7 +81,8 @@ export class SpawnDirector {
 	// overfill while a telegraph is still winding up.
 	private queuedCount(k?: EnemyKind) {
 		let n = 0
-		for (const p of portalsStore.list) n += k ? p.queue.filter((q) => q === k).length : p.queue.length
+		for (const p of portalsStore.list)
+			n += k ? p.queue.filter((q) => q === k).length : p.queue.length
 		return n
 	}
 
@@ -99,9 +90,13 @@ export class SpawnDirector {
 	// win first, weighted by how far below target they sit (so an absent bomber isn't starved by a
 	// flyer one short); else draw ground fodder (repeats weight the odds).
 	private pickSpawnKind(def: WaveDef, projected: Map<EnemyKind, number>): EnemyKind | null {
-		const total = (k: EnemyKind) => this.countKind(k) + this.queuedCount(k) + (projected.get(k) ?? 0)
+		const total = (k: EnemyKind) =>
+			this.countKind(k) + this.queuedCount(k) + (projected.get(k) ?? 0)
 		const deficits = Object.entries(def.floors ?? {})
-			.map(([kind, target]) => ({ kind: kind as EnemyKind, need: target - total(kind as EnemyKind) }))
+			.map(([kind, target]) => ({
+				kind: kind as EnemyKind,
+				need: target - total(kind as EnemyKind)
+			}))
 			.filter((p) => p.need > 0)
 		if (deficits.length) {
 			let r = Math.random() * deficits.reduce((s, p) => s + p.need, 0)
@@ -122,7 +117,7 @@ export class SpawnDirector {
 	// is under cap, assemble a batch and open rift(s). If capped but a floor is unmet, cull and rift
 	// in the missing vector (see cullForMissingFloor).
 	spawnFromBudget() {
-		const def = waveDef(get(wave))
+		const def = waveDef(this.gw.run.wave)
 		if (portalsStore.list.length >= MAX_ACTIVE_PORTALS) return // let open rifts finish first
 		const effective = enemiesStore.list.length + this.queuedCount()
 		if (effective >= def.cap) {
@@ -146,7 +141,10 @@ export class SpawnDirector {
 	private cullForMissingFloor(def: WaveDef) {
 		const total = (k: EnemyKind) => this.countKind(k) + this.queuedCount(k)
 		const missing = Object.entries(def.floors ?? {})
-			.map(([kind, target]) => ({ kind: kind as EnemyKind, need: target - total(kind as EnemyKind) }))
+			.map(([kind, target]) => ({
+				kind: kind as EnemyKind,
+				need: target - total(kind as EnemyKind)
+			}))
 			.filter((p) => p.need > 0)
 		if (!missing.length) return
 		let stuck: Enemy | null = null
@@ -180,7 +178,10 @@ export class SpawnDirector {
 
 	// Choose where a rift tears open. Air rifts hover in the altitude band on an alternating side;
 	// ground rifts sit at a screen edge, or sometimes ride a visible ledge (edge perches first).
-	private pickPortalSite(placement: PortalPlacement): { pos: { x: number; y: number }; anchor: Platform | null } {
+	private pickPortalSite(placement: PortalPlacement): {
+		pos: { x: number; y: number }
+		anchor: Platform | null
+	} {
 		const W = this.gw.world.width
 		const H = this.gw.world.height
 		const fromLeft = this.spawnSide++ % 2 === 0
@@ -208,7 +209,7 @@ export class SpawnDirector {
 	// Build a wave-scaled Enemy at (x, y). Shared by the rift emitter and direct turret spawn so the
 	// toughness/speed ramps stay in one place.
 	private makeEnemy(kind: EnemyKind, x: number, y: number, elite = false): Enemy {
-		const w = get(wave)
+		const w = this.gw.run.wave
 		const t = ENEMY_TYPES[kind]
 		const speed = t.waveSpeedMul != null ? waveEnemySpeed(w) * t.waveSpeedMul : t.speed
 		return new Enemy(
@@ -226,7 +227,9 @@ export class SpawnDirector {
 		const ew = t.width * ELITE_SIZE_MUL
 		const x = this.gw.world.width / 2 - ew / 2
 		const y =
-			t.spawnY === 'air' ? this.gw.world.height * (t.altitude ?? 0.32) : this.gw.world.height - eh - 2
+			t.spawnY === 'air'
+				? this.gw.world.height * (t.altitude ?? 0.32)
+				: this.gw.world.height - eh - 2
 		enemiesStore.add(this.makeEnemy(kind, x, y, true))
 		const cx = x + ew / 2
 		const cy = y + eh / 2
@@ -252,6 +255,19 @@ export class SpawnDirector {
 			y = this.gw.world.height - t.height
 		}
 		enemiesStore.add(this.makeEnemy(kind, x, y))
+	}
+
+	// Stress test (stressTest.ts): drop `n` enemies of every kind at random spots across the arena.
+	stressSpawn(n: number) {
+		const kinds = Object.keys(ENEMY_TYPES) as EnemyKind[]
+		const { width, height } = this.gw.world
+		for (let i = 0; i < n; i++) {
+			const kind = kinds[i % kinds.length]
+			const t = ENEMY_TYPES[kind]
+			const x = Math.random() * (width - t.width)
+			const y = t.spawnY === 'air' ? height * (0.1 + Math.random() * 0.4) : height - t.height
+			enemiesStore.add(this.makeEnemy(kind, x, y))
+		}
 	}
 
 	// Advance every open rift, materialise what it emits this frame, retire the collapsed ones.

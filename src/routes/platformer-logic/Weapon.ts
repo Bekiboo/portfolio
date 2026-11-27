@@ -18,14 +18,22 @@ export const FLAME_HALF_ANGLE = 0.4
 // enemy's radius, and the drawn beam's glow is sized to match, so the visible ray == the hit line.
 export const BEAM_HALF_WIDTH = 10
 
-// Flamethrower render: a pixel-art ember stream (not a gradient wedge), advanced per drawn frame.
+// Flamethrower render: a pixel-art ember stream (not a gradient wedge), advanced per step.
 // Purely cosmetic — damage is still the cone hit test in CombatResolver.fireFlame.
 const FLAME_MAX = 150 // hard cap on live embers
-const FLAME_DRAG = 0.99 // per-frame velocity decay: thrown hard, then bleed speed as they linger
+const FLAME_DRAG = 0.99 // per-step velocity decay: thrown hard, then bleed speed as they linger
 const FLAME_PX = 3 // pixel grid embers snap to for the blocky look
 const FLAME_MUZZLE = 48 // px along the aim to the barrel tip where the flame springs out
 const FLAME_PALETTE = ['#fff1c9', '#ffd24a', '#ff9e2c', '#f2600c', '#c81e1e', '#7a1616'] // hot → cool
-type Ember = { x: number; y: number; vx: number; vy: number; life: number; max: number; cells: number }
+type Ember = {
+	x: number
+	y: number
+	vx: number
+	vy: number
+	life: number
+	max: number
+	cells: number
+}
 
 // One equipped weapon: owns its own upgradeable stats, cooldown and aim angle, so a pair fires,
 // upgrades and points independently. GameWorld drives it each step (target → aimAt → shoot).
@@ -58,20 +66,6 @@ export class Weapon {
 		this.attackRange = this.type.attackRange
 		this.coneStep = this.type.coneStep
 		this.blastRadius = this.type.blastRadius ?? 0
-	}
-
-	// Restore baseline stats on a fresh run (mirrors GameWorld.resetUpgrades).
-	reset() {
-		this.fireSteps = this.type.fireSteps
-		this.projectileCount = this.type.projectileCount
-		this.damage = this.type.damage
-		this.spread = this.type.spread
-		this.projectileSpeed = this.type.projectileSpeed
-		this.attackRange = this.type.attackRange
-		this.coneStep = this.type.coneStep
-		this.blastRadius = this.type.blastRadius ?? 0
-		this.cooldown = 0
-		this.#embers.length = 0
 	}
 
 	// Muzzle origin in world space: the character centre, shifted to this weapon's side.
@@ -158,7 +152,7 @@ export class Weapon {
 		const cy = y + player.height / 2
 		// Continuous-weapon FX: drawn behind the gun every frame (so flame lingers past the trigger)
 		// and ignoring the i-frame blink so a hit doesn't strobe them.
-		if (this.type.fireMode === 'flame') this.#drawFlame(ctx, cx, cy, this.firing)
+		if (this.type.fireMode === 'flame') this.#drawFlame(ctx)
 		else if (this.firing && this.type.fireMode === 'beam') this.#drawBeam(ctx, cx, cy)
 		if (blinkHidden) return // skip the solid gun + hand sprite on the blink-off frame
 		const flip = Math.cos(this.angle) < 0
@@ -168,31 +162,51 @@ export class Weapon {
 			ctx.translate(cx, cy)
 			ctx.scale(1, flip ? -1 : 1)
 			ctx.rotate(flip ? -this.angle : this.angle)
-			ctx.drawImage(getSprite('hand', handKey).img, 0, 0, player.width, player.height, -28, -28, player.width * 2, player.height * 2)
+			ctx.drawImage(
+				getSprite('hand', handKey).img,
+				0,
+				0,
+				player.width,
+				player.height,
+				-28,
+				-28,
+				player.width * 2,
+				player.height * 2
+			)
 			ctx.restore()
 		}
 		ctx.save()
 		ctx.translate(cx, cy)
 		ctx.scale(1, flip ? -1 : 1)
 		ctx.rotate(flip ? -this.angle : this.angle)
-		ctx.drawImage(getSprite('weapon', this.type.sprite).img, 0, 0, player.width, player.height, 14, -4, player.width * 2, player.height * 2)
+		ctx.drawImage(
+			getSprite('weapon', this.type.sprite).img,
+			0,
+			0,
+			player.width,
+			player.height,
+			14,
+			-4,
+			player.width * 2,
+			player.height * 2
+		)
 		ctx.restore()
 	}
 
-	// Emit a tight, near-axial ember stream from the barrel tip, then advance every live ember: thrown
-	// forward, dragged, and curled upward by heat so the fire rises as it lingers. Emit only while
-	// `emitting`, but always advance/draw (that trailing burn is the linger). Additive → dense core.
-	#drawFlame(ctx: CanvasRenderingContext2D, cx: number, cy: number, emitting: boolean) {
+	// Flamethrower embers, one step: while firing, emit a near-axial stream from the barrel tip; then
+	// move every ember (thrown, dragged, curled up by heat). They keep burning after the trigger.
+	// Called every step by GameWorld.playerCombat.
+	tickFlame(muzzle: { x: number; y: number }) {
 		const embers = this.#embers
-		if (emitting && embers.length < FLAME_MAX) {
-			const ox = cx + Math.cos(this.angle) * FLAME_MUZZLE
-			const oy = cy + Math.sin(this.angle) * FLAME_MUZZLE
+		if (this.firing && embers.length < FLAME_MAX) {
+			const ox = muzzle.x + Math.cos(this.angle) * FLAME_MUZZLE
+			const oy = muzzle.y + Math.sin(this.angle) * FLAME_MUZZLE
 			const count = 4 + Math.floor(Math.random() * 3)
 			for (let i = 0; i < count && embers.length < FLAME_MAX; i++) {
 				const a = this.angle + (Math.random() * 2 - 1) * FLAME_HALF_ANGLE * 0.3 // near-axial: a stream, not a fan
 				const dist = this.attackRange * (0.4 + Math.random() * 0.6) // reach: 40%..100% of the cone
-				const max = Math.round(10 + Math.random() * 14) // 10..24 frames of life
-				// Launch speed solved so that, with FLAME_DRAG each frame, the ember still covers `dist`
+				const max = Math.round(10 + Math.random() * 14) // 10..24 steps of life
+				// Launch speed solved so that, with FLAME_DRAG each step, the ember still covers `dist`
 				// over its life (geometric sum) — the jet decelerates but its reach stays == attackRange.
 				const d = FLAME_DRAG
 				const s = (dist * (1 - d)) / (d * (1 - d ** max))
@@ -207,10 +221,6 @@ export class Weapon {
 				})
 			}
 		}
-		if (!embers.length) return
-		const px = FLAME_PX
-		ctx.save()
-		ctx.globalCompositeOperation = 'lighter'
 		for (let i = embers.length - 1; i >= 0; i--) {
 			const e = embers[i]
 			e.x += e.vx
@@ -219,13 +229,22 @@ export class Weapon {
 			e.vy = e.vy * FLAME_DRAG - 0.18 // drag + rising heat (curls up as it slows)
 			e.vx += (Math.random() - 0.5) * 0.25 // waver so the stream ripples
 			e.vy += (Math.random() - 0.5) * 0.25
-			e.life--
-			if (e.life <= 0) {
-				embers.splice(i, 1)
-				continue
-			}
+			if (--e.life <= 0) embers.splice(i, 1)
+		}
+	}
+
+	#drawFlame(ctx: CanvasRenderingContext2D) {
+		const embers = this.#embers
+		if (!embers.length) return
+		const px = FLAME_PX
+		ctx.save()
+		ctx.globalCompositeOperation = 'lighter'
+		for (const e of embers) {
 			const t = e.life / e.max // 1 = fresh & hot, 0 = spent
-			const color = FLAME_PALETTE[Math.min(FLAME_PALETTE.length - 1, Math.floor((1 - t) * FLAME_PALETTE.length))]
+			const color =
+				FLAME_PALETTE[
+					Math.min(FLAME_PALETTE.length - 1, Math.floor((1 - t) * FLAME_PALETTE.length))
+				]
 			const sz = Math.max(px, Math.round(e.cells * (0.35 + t * 0.65)) * px) // shrinks as it cools
 			ctx.globalAlpha = (t < 0.35 ? t / 0.35 : 1) * 0.85 // fade out over the last third of life
 			ctx.fillStyle = color

@@ -1,10 +1,7 @@
 import { ENEMY_TYPES, type EnemyKind } from './enemyTypes'
 
-// The difficulty curve — pure policy, stateless. Each wave is an AUTHORED themed
-// encounter (enemy kinds + concurrent cap + spawn cadence + advance-speed mul); the
-// GameWorld spawn director reads the current WaveDef to top the field up. Toughness
-// (HP/damage) ramps smoothly on top (waveEnemyHealth / waveContactDamage below).
-// Intent: introduce ONE new threat vector at a time; ranged pressure arrives late.
+// Difficulty curve. Each wave is authored (enemy kinds, cap, spawn cadence, speed mul); HP and
+// damage ramp on top (waveEnemyHealth / waveContactDamage). One new threat per wave.
 
 // Combat-phase length before the intermission: 30s (wave 1) +10s/wave, capped 60s.
 // After it the field clears and the player walks back to spawn (GameWorld intermission).
@@ -26,7 +23,7 @@ export interface WaveDef {
 }
 
 // Authored waves 1..N, one row each; past the table waveDef() scales a procedural tail.
-// prettier-ignore — kept as a legible one-line-per-wave table (over printWidth on purpose).
+// prettier-ignore
 const WAVES: WaveDef[] = [
 	// A handful of slow bikers shambling in. Learn to move and shoot.
 	{ label: 'Éclaireurs', cap: 8, interval: 1100, speedMul: 0.75, ground: ['biker'] },

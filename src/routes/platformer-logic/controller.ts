@@ -1,22 +1,14 @@
-import type { Player } from './Player'
+import type { Intent } from './physics'
 
-export interface KeyState {
-	left: boolean
-	right: boolean
-	up: boolean
-	down: boolean
-	punch: boolean
-	power: boolean // one-shot: set on an S press, consumed by GameWorld.updatePower
-}
-
+// Keyboard state. Presses that must act once (jump, power) are latched until the sim consumes them.
 export const keys = {
 	left: false,
 	right: false,
 	up: false,
 	down: false,
-	punch: false,
-	power: false,
-	onkeydown: (e: KeyboardEvent, player: Player) => {
+	jump: false, // one-shot: set on a W press, consumed by playerIntent()
+	power: false, // one-shot: set on an S press, consumed by GameWorld.updatePower
+	onkeydown: (e: KeyboardEvent) => {
 		switch (e.code) {
 			case 'KeyA':
 				keys.left = true
@@ -25,23 +17,17 @@ export const keys = {
 				keys.right = true
 				break
 			case 'KeyW':
-				// Jump on the initial press only; ignore OS key-repeat, else holding W
-				// would instantly consume the double jump.
-				if (!keys.up) player.jump()
+				// Initial press only: OS key-repeat would burn the double jump instantly.
+				if (!keys.up) keys.jump = true
 				keys.up = true
 				break
 			case 'KeyS':
-				// Rising edge only → fire the equipped power. `down` is tracked for a
-				// future hold/charge power; drives nothing today.
 				if (!keys.down) keys.power = true
 				keys.down = true
 				break
-			case 'KeyK':
-				keys.punch = true
-				break
 		}
 	},
-	onkeyup: (e: KeyboardEvent, player: Player) => {
+	onkeyup: (e: KeyboardEvent) => {
 		switch (e.code) {
 			case 'KeyA':
 				keys.left = false
@@ -55,9 +41,26 @@ export const keys = {
 			case 'KeyS':
 				keys.down = false
 				break
-			case 'KeyK':
-				keys.punch = false
-				break
 		}
+	},
+	// The window loses focus: key-ups never arrive, so release everything.
+	reset: () => {
+		keys.left = false
+		keys.right = false
+		keys.up = false
+		keys.down = false
+		keys.jump = false
+		keys.power = false
 	}
+}
+
+// This step's player intent. Consumes the jump press.
+export function playerIntent(): Intent {
+	const intent = {
+		move: keys.right ? 1 : keys.left ? -1 : 0,
+		jump: keys.jump,
+		thrust: keys.up
+	}
+	keys.jump = false
+	return intent
 }

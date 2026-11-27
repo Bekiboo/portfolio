@@ -1,7 +1,7 @@
 import { get } from 'svelte/store'
 import { Platform } from './Platform'
 import { Player } from './Player'
-import { Enemy } from './Enemy'
+import { Enemy, SeparationGrid } from './Enemy'
 import { Effect } from './Effect'
 import { SpawnDirector } from './SpawnDirector'
 import { CombatResolver } from './CombatResolver'
@@ -18,24 +18,28 @@ import {
 	portalsStore
 } from '$lib/stores'
 import { STEP_DELTA } from './utils'
-import { keys } from './controller'
+import { keys, playerIntent } from './controller'
 import {
 	gameStatus,
-	score,
-	playerHp,
-	maxHp,
-	wave,
-	level,
-	credits,
 	startingWeapon,
 	stopRun,
 	openWeaponSelect,
 	paused as pausedStore,
 	pauseGame,
-	resumeGame
+	resumeGame,
+	type GameStatus
 } from '$lib/game'
+import { RunState } from './RunState.svelte'
+import { PerfMeter, stressCount } from './stressTest'
 import { waveDuration, waveDef, waveSpawnInterval } from './waves'
-import { drawHud, drawPowerHud, drawWaveBanner, drawIntermissionPrompt, WAVE_BANNER_MS } from './hud'
+import {
+	drawHud,
+	drawPowerHud,
+	drawJetpackHud,
+	drawWaveBanner,
+	drawIntermissionPrompt,
+	WAVE_BANNER_MS
+} from './hud'
 import { nearestEnemy } from './los'
 import type { Power } from './Power'
 import {
@@ -45,12 +49,6 @@ import {
 	rollShopOffers,
 	type ShopOffer,
 	MIN_FIRE_STEPS,
-	BASE_INVULN,
-	BASE_MAGNET,
-	BASE_JUMP,
-	BASE_SHIELD_MAX,
-	BASE_SHIELD_REGEN,
-	BASE_REROLLS,
 	type Upgrade
 } from './upgrades'
 import { ItemInstance, rollItemOffers, type ItemType, type ItemOffer } from './items'
@@ -60,8 +58,7 @@ import { ARENAS, instantiateArena, makeArenaBag, validateArena } from './arenas'
 // constant 60 Hz steps (deterministic, refresh-rate independent); draw() interpolates.
 const FIXED_STEP = 1000 / 60 // physics tick length (ms); STEP_DELTA (= /12) lives in utils now
 const MAX_FRAME_TIME = 100 // clamp accumulated time to avoid a spiral after the tab was hidden
-const SPAWN_DWELL_MS = 1500 // hold time on the spawn pedestal to launch the next wave
-const SPAWN_FLASH_MS = 260 // spawn burst when the hold completes
+const SPAWN_FLASH_MS = 260 // burst on the pedestal when the next wave launches
 const INTERMISSION_MAGNET_MUL = 10 // pickup-radius boost during the rest so leftover gems get swept in
 const WEAPON_MILESTONE_LEVEL = 3 // grants a 2nd weapon (special pick, not the shop)
 const POWER_MILESTONE_LEVEL = 5 // grants a special power on the S key (special pick)
@@ -98,20 +95,16 @@ const BG_LAYERS = [
 const BG_IMG_W = 576 // native size of every parallax layer (used to scale + tile them)
 const BG_IMG_H = 324
 
-// The mini-game simulation: owns the canvas, player, fixed-timestep loop, spawn director, combat
-// resolution and run-scoped upgrade state. The Svelte component is a thin shell that mounts this and
-// renders the modals from the reactive fields below. Policy lives elsewhere: waves.ts (difficulty),
-// upgrades.ts (upgrade table), hud.ts (HUD), los.ts (auto-aim).
+// The mini-game: canvas, player, fixed-timestep loop and run-scoped upgrade state. GameWrapper
+// mounts it and renders the modals from the reactive fields below.
 export class GameWorld {
 	// --- Rendering context (set on mount) ---
 	private canvas!: HTMLCanvasElement
 	ctx!: CanvasRenderingContext2D
 	player!: Player
-	// Two subsystems split out of this god-object, each with a back-reference: the spawn director
-	// (what/where to spawn, portals) and the combat resolver (hits, kills + drops, shield, FX). Both
-	// read shared run state via `this` (upgrade stats live here, mutated by upgrades.ts). GameWorld
-	// still drives the player's weapons + powers itself.
+	// Both read shared run state (upgrade stats) back through `this`.
 	private director = new SpawnDirector(this)
+	private separationGrid = new SeparationGrid()
 	private combat = new CombatResolver(this)
 
 	// --- Timestep bookkeeping ---
@@ -124,66 +117,30 @@ export class GameWorld {
 	private platforms: Platform[] = []
 	private platformsDirty = true
 	private canvasDirty = true
-	// Live arena ledges: a hand-authored layout, swapped each wave (run start + every intermission).
-	// Merged into `platforms` by collectPlatforms(); rendered (visible=true).
+	// Arena ledges, swapped each wave. Merged into `platforms` by collectPlatforms().
 	proceduralPlatforms: Platform[] = []
-	// Shuffle-bag over the authored arenas (arenas.ts): every layout appears once before repeating.
 	private arenaBag = makeArenaBag()
-	// Next wave's ledges, pre-built at intermission and faded in (render-only, not yet collidable)
-	// as the old set fades out; promoted on hold-complete.
-	private pendingPlatforms: Platform[] = []
 
-	// Run tunables, bumped by level-up upgrades (upgrades.ts) and restored by resetUpgrades() on a
-	// fresh run. Weapon-side tunables (cadence, range, bolt count…) live on per-weapon instances.
-	invulnSteps = BASE_INVULN
-	magnetRadius = BASE_MAGNET
-	xpMul = 1 // XP banked per gem
-	regenPerStep = 0 // HP healed per physics step (Regen upgrade adds 1 HP / 5s per stack)
-	private regenAccum = 0 // fractional-HP carry so sub-1-HP-per-step regen still heals
-
-	// --- Brotato-style global character stats (XP-pool rewards) -----------
-	// Character-wide (not per-weapon). Reset by resetUpgrades(), bumped by level-up picks (upgrades.ts),
-	// read by combat resolution. Max HP / Speed / Regen live in their own stores/fields above.
-	bonusDamage = 0 // flat damage added to every bolt hit
-	critChance = 0 // 0..1 chance a bolt deals CRIT_MULT× damage
-	dodgeChance = 0 // 0..1 chance to shrug off an incoming hit entirely
-	armorReduction = 0 // 0..cap fraction of incoming damage prevented (min 1 still lands)
-	lifeStealChance = 0 // 0..1 chance a damaging bolt heals 1 HP
-	rangeBonus = 0 // px added to every weapon's engagement range
-	fireRateMul = 1 // global cadence multiplier applied on top of each weapon's fireSteps (<1 = faster)
-	luck = 0 // drop-rate bonus: crate/med-kit chances scale by (1 + luck)
-	// Base shield: a bubble soaking incoming hits. Each hit spends a charge (no HP lost); a charge
-	// regens every shieldRegenSteps, and incoming damage resets that timer (no regen under fire).
-	shieldMax = BASE_SHIELD_MAX // charges when full (Bulwark raises it)
-	shieldCharges = BASE_SHIELD_MAX // current charges (each absorbs one hit)
-	shieldRegenSteps = BASE_SHIELD_REGEN // steps to regen one charge (Recharge lowers it)
-	shieldRegenTimer = 0 // steps since the last hit / last regen tick (read/written by CombatResolver)
-	shieldFlash = 0 // steps left on the break/absorb ring VFX
-	shieldFlashBig = false // was the last flash a full break (bigger ring)?
+	// The current run. Replaced (not reset) when a new run starts; kept on game over for the card.
+	run = $state.raw(new RunState())
+	// Mirrors gameStatus; changePhase() runs the transition when they differ.
+	private phase: GameStatus = 'idle'
 
 	// --- Level-up pick state (read by the Svelte template, hence reactive) ---
 	// gameStatus stays 'playing' during the pick; these freeze the sim and drive the modal.
 	levelUpOpen = $state(false)
 	choices = $state<Upgrade[]>([])
-	rerolls = $state(0)
 	// Special milestone card for the current pick ('weapon' = 2nd weapon, 'power' = special power);
 	// the UI swaps its heading and hides the reroll. null = ordinary level-up roll.
 	milestone = $state<'weapon' | 'power' | null>(null)
-	private pendingLevelUps = 0
-	private weaponMilestoneDone = false // the 2nd-weapon card only ever appears once per run
-	private powerMilestoneDone = false // the power card only ever appears once per run
 
 	// --- Intermission shop (read by the Svelte template, hence reactive) ---
 	// Opens when the player reaches the pedestal during the rest; freezes the sim and offers
-	// SHOP_SLOTS paid weapon/power upgrades. `credits` lives in game.ts; these just drive the overlay.
+	// SHOP_SLOTS paid weapon/power upgrades, paid with run.credits.
 	shopOpen = $state(false)
 	shopOffers = $state<ShopOffer[]>([])
 
-	// --- Passive items (roadmap: misc bonuses) -------------------------------
-	// Third acquisition channel: run-scoped relics from the shop's SECOND board. Each subscribes to
-	// combat/lifecycle hooks (onKill/onHit/onDamaged/onWaveStart/onTick/onDraw) fanned out at fixed
-	// seams, so a new item is a data entry in items.ts, never an engine edit.
-	items: ItemInstance[] = []
+	// Passive items on the shop's second board (held items live in run.items).
 	itemOffers = $state<ItemOffer[]>([])
 
 	// Expanding blast rings (nova / slam shockwaves) — purely visual, aged by frameTime, drawn over
@@ -192,12 +149,16 @@ export class GameWorld {
 
 	// Floating damage numbers rising + fading over damaged enemies (crits bigger/amber). Purely
 	// visual, aged by frameTime, capped so a big chain can't grow the array unbounded.
-	damageNumbers: { x: number; y: number; vy: number; t: number; text: string; color: string; size: number }[] = []
+	damageNumbers: {
+		x: number
+		y: number
+		vy: number
+		t: number
+		text: string
+		color: string
+		size: number
+	}[] = []
 
-	// --- Wave / run timing ---
-	private spawnTimer = 0
-	invuln = 0 // i-frame countdown; shared by CombatResolver (grants/reads) and the loop (ticks it)
-	private wasPlaying = false
 	// Playfield is a WORLD larger than the viewport (recomputed on resize); entities confined to it,
 	// not the canvas. cameraX/Y are the viewport's top-left in world space (0,0 = portfolio mode).
 	world = { width: 0, height: 0 }
@@ -209,24 +170,14 @@ export class GameWorld {
 	private cameraX = 0
 	private cameraY = 0
 	private camLeadX = 0 // eased look-ahead offset (leads the view in the travel direction)
-	private wasInArena = false
 	private bgImages: HTMLImageElement[] = [] // parallax layers, lazy-loaded in mount()
-	// Entry reveal ('entering'): the character falls into the arena before the weapon picker opens.
-	// wasEntering detects the rising edge; enterTimer counts the reveal; the pick opens once landed;
-	// enteredFromReveal tells the run's rising edge to keep the fallen pose.
-	private wasEntering = false
+	// Entry reveal ('entering'): the character falls into the arena, then the weapon picker opens.
 	private enterTimer = 0
 	private enterPickShown = false
-	private enteredFromReveal = false
-	private dimAlpha = 0 // eased screen-dim while playing (focus mode)
-	private waveTimer = 0 // ms elapsed in the current wave's combat phase
+	private dimAlpha = 0 // eased portfolio ↔ arena backdrop crossfade
 	private waveBanner = 0 // ms remaining on the current banner
 	private waveBannerLabel = '' // theme name shown on the current banner
-	// Rest phase between waves: field cleared, player walks back to the spawn pedestal to trigger the
-	// next wave. No combat/spawns while true.
-	private intermission = false
 	private promptTick = 0 // drives the pulsing "return to spawn" prompt
-	private spawnDwell = 0 // ms held on the spawn pedestal this intermission (0 → SPAWN_DWELL_MS)
 	private spawnFlash = 0 // ms remaining on the spawn burst when a wave launches
 
 	// --- Lifecycle -----------------------------------------------------------
@@ -261,6 +212,26 @@ export class GameWorld {
 		if (healthPacksStore.list.length) healthPacksStore.clear()
 		if (creditCratesStore.list.length) creditCratesStore.clear()
 		if (portalsStore.list.length) portalsStore.clear()
+	}
+
+	// Empty the field and close every overlay. Run on each phase change.
+	private clearField() {
+		this.clearAllPools()
+		this.shockRings.length = 0
+		this.damageNumbers.length = 0
+		this.spawnFlash = 0
+		this.waveBanner = 0
+		this.levelUpOpen = false
+		this.milestone = null
+		this.shopOpen = false
+		this.shopOffers = []
+		this.itemOffers = []
+		keys.power = false
+	}
+
+	private setArena(ledges: Platform[]) {
+		this.proceduralPlatforms = ledges
+		this.platformsDirty = true
 	}
 
 	// --- Input ----------------------------------------------------------------
@@ -299,11 +270,15 @@ export class GameWorld {
 			else if (st === 'over') stopRun()
 			return
 		}
-		keys.onkeydown(e, this.player)
+		keys.onkeydown(e)
 	}
 
 	handleKeyUp(e: KeyboardEvent) {
-		keys.onkeyup(e, this.player)
+		keys.onkeyup(e)
+	}
+
+	handleBlur() {
+		keys.reset()
 	}
 
 	// Platforms/canvas are cached; mark them stale on scroll/resize.
@@ -341,10 +316,8 @@ export class GameWorld {
 		this.platformsDirty = false
 	}
 
-	// Instantiate the next arena's ledges from the authored library (arenas.ts). `intro` forces the
-	// gentle wave-1 layout; otherwise the shuffle-bag picks (no immediate repeats, random mirror).
-	// Includes the two wall-flush perches (enemy spawn points). All visible; the caller decides if
-	// it's the live or pending layout.
+	// Build the next arena's ledges from arenas.ts. `intro` forces the wave-1 layout; otherwise a
+	// shuffle bag picks one (no immediate repeat, random mirror).
 	private buildLayout(intro = false): Platform[] {
 		const W = this.world.width
 		const H = this.world.height
@@ -356,45 +329,55 @@ export class GameWorld {
 		return ledges
 	}
 
-	// Combat timer expired: enter the rest phase. Clear the threat (enemies + bombs + bolts) but keep
-	// gems/health packs so the player can mop up on the walk back. Pre-build the next arena (render-only
-	// at alpha 0 until promoted).
+	// Combat timer expired: clear the threats but keep pickups so the player can collect them on the
+	// walk back to the shop.
 	private enterIntermission() {
-		this.intermission = true
-		this.spawnDwell = 0
+		this.run.wavePhase = 'intermission'
 		for (const e of enemiesStore.list)
 			effectsStore.add(new Effect({ x: e.pos.x, y: e.pos.y }, 'smoke_12'))
 		enemiesStore.clear()
 		projectilesStore.clear()
 		bombsStore.clear()
-		grenadesStore.clear() // in-flight player lobs vanish with the cleared field
-		portalsStore.clear() // any mid-telegraph rifts vanish with the cleared field
-		this.pendingPlatforms = this.buildLayout()
-		for (const p of this.pendingPlatforms) p.renderAlpha = 0
+		grenadesStore.clear()
+		portalsStore.clear()
 	}
 
-	// Hold completed: promote the pre-built arena to the live (collidable) layout, fire the burst,
-	// and start the next wave.
+	// Leaving the shop: swap in the next arena and start the next wave.
 	private startNextWave() {
-		this.intermission = false
+		const run = this.run
+		run.wavePhase = 'combat'
+		run.waveTimer = 0
+		run.spawnTimer = 0
+		run.wave++
 		this.shopOpen = false
-		this.spawnDwell = 0
 		this.spawnFlash = SPAWN_FLASH_MS
-		for (const p of this.pendingPlatforms) p.renderAlpha = 1
-		this.proceduralPlatforms = this.pendingPlatforms
-		this.pendingPlatforms = []
-		this.platformsDirty = true // fold the new ledges into `platforms` next frame
-		this.waveTimer = 0
-		this.spawnTimer = 0
-		wave.update((w) => w + 1)
-		const def = waveDef(get(wave))
-		this.waveBanner = WAVE_BANNER_MS
-		this.waveBannerLabel = def.label
+		this.setArena(this.buildLayout())
+		this.showWaveBanner()
+		const def = waveDef(run.wave)
 		// Every Nth wave opens with a true ELITE (scaled-up miniboss, centre-stage); otherwise a themed
 		// `eliteAtStart` trickles a normal miniboss in via a rift.
-		if (get(wave) % ELITE_WAVE_INTERVAL === 0) this.director.spawnElite(def.eliteAtStart ?? 'brute')
+		if (run.wave % ELITE_WAVE_INTERVAL === 0) this.director.spawnElite(def.eliteAtStart ?? 'brute')
 		else if (def.eliteAtStart) this.director.openPortalsForBatch([def.eliteAtStart])
 		this.itemsOnWaveStart() // items may prime themselves at the top of a wave
+	}
+
+	private showWaveBanner() {
+		this.waveBanner = WAVE_BANNER_MS
+		this.waveBannerLabel = waveDef(this.run.wave).label
+	}
+
+	// Combat phase: advance rifts and the wave timer, spawn on the wave's cadence.
+	private updateWave(frameTime: number) {
+		const run = this.run
+		if (run.wavePhase === 'intermission') return this.updateIntermission()
+		this.director.updatePortals(frameTime)
+		run.waveTimer += frameTime
+		if (run.waveTimer >= waveDuration(run.wave)) return this.enterIntermission()
+		run.spawnTimer += frameTime
+		if (run.spawnTimer >= waveSpawnInterval(run.wave)) {
+			this.director.spawnFromBudget()
+			run.spawnTimer = 0
+		}
 	}
 
 	// Advance the rest phase: once the player walks back onto the pedestal, open the shop (freezes the
@@ -412,32 +395,27 @@ export class GameWorld {
 		this.shopOpen = true
 	}
 
-	// Buy an offer: pay, apply to the bound weapon/power, then refill that slot with a fresh offer
-	// (excluding the other visible slots). No-op if unaffordable or the offer capped out.
 	buyOffer(offer: ShopOffer | undefined) {
-		if (!this.shopOpen || !offer) return
-		if (get(credits) < offer.cost || !offer.available()) return
-		credits.update((c) => c - offer.cost)
-		offer.apply()
-		const others = new Set(this.shopOffers.filter((o) => o.id !== offer.id).map((o) => o.id))
-		const [next] = rollShopOffers(this, 1, others)
-		this.shopOffers = this.shopOffers
-			.map((o) => (o.id === offer.id ? next : o))
-			.filter((o): o is ShopOffer => !!o)
+		this.shopOffers = this.buy(this.shopOffers, offer, rollShopOffers)
 	}
 
-	// Buy a passive item from the second board: pay, grant/stack, then refill that slot (excluding the
-	// other visible item slots). No-op if unaffordable or capped out.
 	buyItem(offer: ItemOffer | undefined) {
-		if (!this.shopOpen || !offer) return
-		if (get(credits) < offer.cost || !offer.available()) return
-		credits.update((c) => c - offer.cost)
+		this.itemOffers = this.buy(this.itemOffers, offer, rollItemOffers)
+	}
+
+	// Pay, apply, then refill the bought slot with an offer not already on the board.
+	private buy<T extends ShopOffer | ItemOffer>(
+		board: T[],
+		offer: T | undefined,
+		roll: (w: GameWorld, count: number, exclude: readonly string[]) => T[]
+	): T[] {
+		if (!this.shopOpen || !offer) return board
+		if (this.run.credits < offer.cost || !offer.available()) return board
+		this.run.credits -= offer.cost
 		offer.apply()
-		const others = new Set(this.itemOffers.filter((o) => o.id !== offer.id).map((o) => o.id))
-		const [next] = rollItemOffers(this, 1, others)
-		this.itemOffers = this.itemOffers
-			.map((o) => (o.id === offer.id ? next : o))
-			.filter((o): o is ItemOffer => !!o)
+		const others = board.filter((o) => o.id !== offer.id).map((o) => o.id)
+		const [next] = roll(this, 1, others)
+		return board.map((o) => (o.id === offer.id ? next : o)).filter((o): o is T => !!o)
 	}
 
 	// Leave the shop and start the next wave (the shop's primary action).
@@ -492,28 +470,24 @@ export class GameWorld {
 		ctx.restore()
 	}
 
-	// Pulsing "come here" glow over the pedestal during the rest, tightening + brightening as the
-	// hold charges.
+	// Pulsing glow over the pedestal during the rest, calling the player back to the shop.
 	private drawSpawnGlow() {
 		const r = this.spawnRect()
 		const cx = r.x + r.width / 2
 		const cy = r.top + r.height / 2
-		const p = this.spawnDwell / SPAWN_DWELL_MS
 		const pulse = 0.5 + 0.5 * Math.sin(this.promptTick * 0.12)
-		const intensity = 0.35 + 0.65 * p // dim call-to-action → full charge
-		const base = Math.max(r.width, r.height)
-		const radius = base * (1.5 + 0.7 * pulse * (1 - p) + 1.3 * p)
+		const radius = Math.max(r.width, r.height) * (1.5 + 0.7 * pulse)
 		this.ctx.save()
 		const g = this.ctx.createRadialGradient(cx, cy, 0, cx, cy, radius)
-		g.addColorStop(0, `rgba(103, 232, 249, ${0.55 * intensity})`) // cyan-300 core
-		g.addColorStop(0.5, `rgba(56, 189, 248, ${0.28 * intensity})`) // sky-400
+		g.addColorStop(0, 'rgba(103, 232, 249, 0.19)') // cyan-300 core
+		g.addColorStop(0.5, 'rgba(56, 189, 248, 0.1)') // sky-400
 		g.addColorStop(1, 'rgba(56, 189, 248, 0)')
 		this.ctx.fillStyle = g
 		this.ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2)
 		this.ctx.restore()
 	}
 
-	// Bright expanding burst over the pedestal at the instant the hold completes.
+	// Burst over the pedestal when the next wave launches.
 	private drawSpawnFlash() {
 		const r = this.spawnRect()
 		const cx = r.x + r.width / 2
@@ -551,64 +525,26 @@ export class GameWorld {
 	}
 
 	// --- Upgrades -------------------------------------------------------------
-	private resetUpgrades() {
-		// Base stats come from the active class (Player.cfg). Invuln, magnet, regen and jump aren't
-		// class-specific in v1, so they keep their global baselines.
-		const c = this.player.cfg
-		this.invulnSteps = BASE_INVULN
-		this.magnetRadius = BASE_MAGNET
-		this.xpMul = 1
-		this.regenPerStep = 0
-		this.regenAccum = 0
-		// Brotato global stats back to baseline.
-		this.bonusDamage = 0
-		this.critChance = 0
-		this.dodgeChance = 0
-		this.armorReduction = 0
-		this.lifeStealChance = 0
-		this.rangeBonus = 0
-		this.fireRateMul = 1
-		this.luck = 0
-		this.shieldMax = BASE_SHIELD_MAX
-		this.shieldCharges = BASE_SHIELD_MAX
-		this.shieldRegenSteps = BASE_SHIELD_REGEN
-		this.shieldRegenTimer = 0
-		this.shieldFlash = 0
-		this.player.speed = c.speed
-		this.player.jumpStrength = BASE_JUMP
-		// Weapon combat stats are per-weapon now; reset on their own instances.
-		for (const weapon of this.player.weapons) weapon.reset()
-		// Power is granted mid-run (null at run start); clear its motion + cooldown defensively in
-		// case a run is re-entered while one is somehow still held.
-		this.player.dashSteps = 0
-		this.player.slamming = false
-		this.player.power?.reset()
-		this.shockRings.length = 0
-		this.damageNumbers.length = 0
-		// Drop held passive items (their stat effects were folded into the baseline reset above).
-		this.items.length = 0
-	}
-
 	// Passive regen (Regen upgrade): heal fractional HP each step, carrying the remainder so a
-	// sub-1-HP rate still lands whole hearts. Caps at max HP.
+	// sub-1-HP rate still heals whole points. Caps at max HP.
 	private applyRegen() {
-		const cap = get(maxHp)
-		if (get(playerHp) >= cap) {
-			this.regenAccum = 0
+		const run = this.run
+		if (run.fullHp) {
+			run.regenAccum = 0
 			return
 		}
-		this.regenAccum += this.regenPerStep
-		if (this.regenAccum >= 1) {
-			const heal = Math.floor(this.regenAccum)
-			this.regenAccum -= heal
-			playerHp.update((h) => Math.min(cap, h + heal))
+		run.regenAccum += run.regenPerStep
+		if (run.regenAccum >= 1) {
+			const heal = Math.floor(run.regenAccum)
+			run.regenAccum -= heal
+			run.heal(heal)
 		}
 	}
 
 	// Spend a reroll to redraw the choices (no-op when none left, or on a milestone card).
 	reroll() {
-		if (!this.levelUpOpen || this.milestone || this.rerolls <= 0) return
-		this.rerolls--
+		if (!this.levelUpOpen || this.milestone || this.run.rerolls <= 0) return
+		this.run.rerolls--
 		this.choices = rollChoices(this)
 	}
 
@@ -616,18 +552,22 @@ export class GameWorld {
 	// (WEAPON_MILESTONE_LEVEL) first, then power (POWER_MILESTONE_LEVEL). Else the weighted roll.
 	private openPick() {
 		if (
-			!this.weaponMilestoneDone &&
-			this.player.weapons.length < 2 &&
-			get(level) >= WEAPON_MILESTONE_LEVEL
+			!this.run.weaponMilestoneDone &&
+			this.player.canTakeWeapon &&
+			this.run.level >= WEAPON_MILESTONE_LEVEL
 		) {
-			const offers = weaponChoices(this)
+			const offers = weaponChoices()
 			if (offers.length) {
 				this.choices = offers
 				this.milestone = 'weapon'
 				return
 			}
 		}
-		if (!this.powerMilestoneDone && !this.player.power && get(level) >= POWER_MILESTONE_LEVEL) {
+		if (
+			!this.run.powerMilestoneDone &&
+			!this.player.power &&
+			this.run.level >= POWER_MILESTONE_LEVEL
+		) {
 			const offers = powerChoices(this)
 			if (offers.length) {
 				this.choices = offers
@@ -642,7 +582,7 @@ export class GameWorld {
 	// Queue the level-ups earned this step; open the modal on the first. Called by CombatResolver
 	// when a banked gem crosses a level threshold, hence non-private.
 	queueLevelUps(n: number) {
-		this.pendingLevelUps += n
+		this.run.pendingLevelUps += n
 		if (!this.levelUpOpen) {
 			this.openPick()
 			this.levelUpOpen = true
@@ -653,13 +593,13 @@ export class GameWorld {
 	chooseUpgrade(u: Upgrade) {
 		if (!this.levelUpOpen || !u) return
 		u.apply(this)
-		if (this.milestone === 'weapon') this.weaponMilestoneDone = true // 2nd weapon claimed
-		else if (this.milestone === 'power') this.powerMilestoneDone = true // power claimed
+		if (this.milestone === 'weapon') this.run.weaponMilestoneDone = true
+		else if (this.milestone === 'power') this.run.powerMilestoneDone = true
 		// A level-up fully heals. Applied AFTER the pick so a +max-HP choice (Vitality) tops up to the
 		// new, higher cap.
-		playerHp.set(get(maxHp))
-		this.pendingLevelUps--
-		if (this.pendingLevelUps > 0) this.openPick()
+		this.run.hp = this.run.maxHp
+		this.run.pendingLevelUps--
+		if (this.run.pendingLevelUps > 0) this.openPick()
 		else {
 			this.levelUpOpen = false
 			this.milestone = null
@@ -671,49 +611,48 @@ export class GameWorld {
 	// bumps apply.
 	acquireItem(type: ItemType) {
 		const max = type.maxStacks ?? 1
-		const existing = this.items.find((it) => it.type.id === type.id)
+		const existing = this.run.items.find((it) => it.type.id === type.id)
 		if (existing) {
 			if (existing.stacks >= max) return
 			existing.stacks++
 			type.onAcquire?.(this, existing)
 		} else {
 			const inst = new ItemInstance(type)
-			this.items.push(inst)
+			this.run.items.push(inst)
 			type.onAcquire?.(this, inst)
 		}
 	}
 
 	// Stacks of an item the player holds (0 if none) — the shop prices/caps offers with it.
 	itemStacks(id: string) {
-		return this.items.find((it) => it.type.id === id)?.stacks ?? 0
+		return this.run.items.find((it) => it.type.id === id)?.stacks ?? 0
 	}
 
 	// Hook fan-out: each held item may subscribe to these combat/lifecycle seams. onKill can re-enter
 	// (an item's blast kills more), which is fine — shockwave/resolveHits skip already-dead enemies.
 	// Fanned out by CombatResolver at the kill/hit/damage-taken seams, so left non-private.
 	itemsOnKill(enemy: Enemy) {
-		for (const it of this.items) it.type.onKill?.(this, enemy, it)
+		for (const it of this.run.items) it.type.onKill?.(this, enemy, it)
 	}
 	itemsOnHit(enemy: Enemy, dmg: number) {
-		for (const it of this.items) it.type.onHit?.(this, enemy, dmg, it)
+		for (const it of this.run.items) it.type.onHit?.(this, enemy, dmg, it)
 	}
 	itemsOnDamaged(amount: number) {
-		for (const it of this.items) it.type.onDamaged?.(this, amount, it)
+		for (const it of this.run.items) it.type.onDamaged?.(this, amount, it)
 	}
 	private itemsOnWaveStart() {
-		for (const it of this.items) it.type.onWaveStart?.(this, it)
+		for (const it of this.run.items) it.type.onWaveStart?.(this, it)
 	}
 	private itemsTick(dt: number) {
-		for (const it of this.items) it.type.onTick?.(this, dt, it)
+		for (const it of this.run.items) it.type.onTick?.(this, dt, it)
 	}
 	private itemsDraw(alpha: number) {
-		for (const it of this.items) it.type.onDraw?.(this, this.ctx, alpha, it)
+		for (const it of this.run.items) it.type.onDraw?.(this, this.ctx, alpha, it)
 	}
 
 	// --- Combat resolution ----------------------------------------------------
-	// Drive the player's weapons each step: each aims from its own muzzle at the nearest enemy IT can
-	// reach (so left/right weapons cover different threats), then fires on its own cadence. Not playing
-	// → aim ahead but hold fire. Only 'ranged' (the Punk) is wired; 'melee'/'deploy' re-slot later.
+	// Each weapon aims from its own muzzle at the nearest enemy it can reach, then fires on its own
+	// cadence. When not playing, weapons aim ahead but hold fire.
 	private playerCombat(playing: boolean) {
 		if (this.player.cfg.attackStyle !== 'ranged') return
 		for (const weapon of this.player.weapons) {
@@ -722,7 +661,7 @@ export class GameWorld {
 			// stat (short-range by identity; per-weapon shop Optique still extends them). Bolt/lob
 			// weapons get +Range on top of their engagement range.
 			const continuous = weapon.type.fireMode === 'flame' || weapon.type.fireMode === 'beam'
-			const range = continuous ? weapon.attackRange : weapon.attackRange + this.rangeBonus
+			const range = continuous ? weapon.attackRange : weapon.attackRange + this.run.rangeBonus
 			// A zero-size aim source centres nearestEnemy exactly on the muzzle point.
 			const target = playing
 				? nearestEnemy({ pos: muzzle, width: 0, height: 0 }, this.platforms, range)
@@ -731,6 +670,7 @@ export class GameWorld {
 			// `firing` drives the continuous-weapon render (flame cone / laser beam); set every step
 			// there's a target, cleared otherwise so the effect vanishes on disengage or pause.
 			weapon.firing = continuous && playing && !!target
+			if (weapon.type.fireMode === 'flame') weapon.tickFlame(muzzle)
 			if (!playing) continue
 			if (weapon.cooldown > 0) {
 				weapon.cooldown--
@@ -744,7 +684,10 @@ export class GameWorld {
 				else if (weapon.type.fireMode === 'beam') this.combat.fireBeam(weapon, muzzle)
 				else weapon.shoot(muzzle)
 				// Per-weapon cadence, sped up by the global Attack Speed stat (fireRateMul).
-				weapon.cooldown = Math.max(MIN_FIRE_STEPS, Math.round(weapon.fireSteps * this.fireRateMul))
+				weapon.cooldown = Math.max(
+					MIN_FIRE_STEPS,
+					Math.round(weapon.fireSteps * this.run.fireRateMul)
+				)
 			}
 		}
 	}
@@ -774,29 +717,37 @@ export class GameWorld {
 				// Dash the held direction, or the way we face if no direction is held.
 				const dir = keys.left ? -1 : keys.right ? 1 : p.direction === 'left' ? -1 : 1
 				p.startDash(dir * power.type.speed, power.type.duration)
-				this.invuln = Math.max(this.invuln, power.type.invulnSteps)
+				this.run.invuln = Math.max(this.run.invuln, power.type.invulnSteps)
 				break
 			}
 			case 'slam': {
-				if (p.isFalling) {
+				if (!p.grounded) {
 					// Airborne: plunge; shockwave fires on landing (resolveSlamLanding).
 					p.startSlam(power.type.speed)
-					this.invuln = Math.max(this.invuln, power.type.invulnSteps)
+					this.run.invuln = Math.max(this.run.invuln, power.type.invulnSteps)
 				} else {
 					// Grounded: stomp here, no plunge.
 					this.shockwave(
-						p.pos.x + p.width / 2, p.pos.y + p.height,
-						power.radius, power.damage, power.knockback, power.type.color
+						p.pos.x + p.width / 2,
+						p.pos.y + p.height,
+						power.radius,
+						power.damage,
+						power.knockback,
+						power.type.color
 					)
 				}
 				break
 			}
 			case 'nova': {
 				this.shockwave(
-					p.pos.x + p.width / 2, p.pos.y + p.height / 2,
-					power.radius, power.damage, power.knockback, power.type.color
+					p.pos.x + p.width / 2,
+					p.pos.y + p.height / 2,
+					power.radius,
+					power.damage,
+					power.knockback,
+					power.type.color
 				)
-				this.invuln = Math.max(this.invuln, power.type.invulnSteps)
+				this.run.invuln = Math.max(this.run.invuln, power.type.invulnSteps)
 				break
 			}
 		}
@@ -804,29 +755,39 @@ export class GameWorld {
 	}
 
 	// Slam plunge landed: detonate the ground shockwave once. Watched after the player moves, so
-	// isFalling is fresh (vertical collision cleared it on touchdown).
+	// `grounded` is fresh.
 	private resolveSlamLanding() {
 		const p = this.player
-		if (!p.slamming || p.isFalling) return
+		if (!p.slamming || !p.grounded) return
 		p.slamming = false
 		const power = p.power
 		if (!power || power.type.kind !== 'slam') return
 		this.shockwave(
-			p.pos.x + p.width / 2, p.pos.y + p.height,
-			power.radius, power.damage, power.knockback, power.type.color
+			p.pos.x + p.width / 2,
+			p.pos.y + p.height,
+			power.radius,
+			power.damage,
+			power.knockback,
+			power.type.color
 		)
 	}
 
 	// Thin forwarder to the resolver's blast, so powers above and passive items (items.ts) trigger
 	// blasts through the same path.
-	shockwave(cx: number, cy: number, radius: number, damage: number, knockback: number, color: string) {
+	shockwave(
+		cx: number,
+		cy: number,
+		radius: number,
+		damage: number,
+		knockback: number,
+		color: string
+	) {
 		this.combat.shockwave(cx, cy, radius, damage, knockback, color)
 	}
 
 	// --- Camera & parallax ----------------------------------------------------
-	// Softly recenter on the player (no dead-zone), leading the travel direction so you see what's
-	// coming. Lead eases in/out (→ 0 when idle); a downward bias keeps the ground in view.
-	// `snap` jumps straight to target (run entry).
+	// Follow the player, leading in the travel direction, with a downward bias so the ground stays
+	// in view. `snap` jumps straight to the target (run entry).
 	private updateCamera(snap = false) {
 		const viewW = this.viewW
 		const viewH = this.viewH
@@ -848,10 +809,8 @@ export class GameWorld {
 		}
 	}
 
-	// Parallax skyline behind the arena. Drawn in SCREEN space with a per-layer fraction of the camera
-	// offset (far layers barely move) over an opaque gradient base so the CV never bleeds through.
-	// `alpha` is the idle↔arena crossfade (dimAlpha). Each layer is scaled to viewport height, tiled
-	// across its width, its bottom staying at/below the viewport bottom.
+	// Parallax skyline drawn in screen space; each layer moves by a fraction of the camera offset.
+	// `alpha` is the portfolio ↔ arena crossfade (dimAlpha).
 	private drawParallax(alpha: number) {
 		const ctx = this.ctx
 		const viewW = this.viewW
@@ -879,151 +838,109 @@ export class GameWorld {
 		ctx.restore()
 	}
 
+	// --- Phases ---------------------------------------------------------------
+	// gameStatus is set from the UI (Start, picker, quit) and on death. The loop calls this on the
+	// first frame after it changes, so every transition happens here.
+	private changePhase(to: GameStatus) {
+		const from = this.phase
+		this.phase = to
+		this.clearField()
+		switch (to) {
+			case 'entering':
+				// The DOM platforms drop out of collectPlatforms, so the character falls into this arena.
+				this.setArena(this.buildLayout(true))
+				this.enterTimer = 0
+				this.enterPickShown = false
+				this.updateCamera(true)
+				break
+			case 'playing':
+				this.run = new RunState()
+				this.player.startRun(CHARACTERS.punk, get(startingWeapon))
+				// The character normally fell in during the reveal; otherwise snap it onto the pad.
+				if (from !== 'entering' || !this.proceduralPlatforms.length) {
+					this.setArena(this.buildLayout(true))
+					this.placePlayerAtSpawn()
+				}
+				this.showWaveBanner()
+				this.perf = null
+				if (stressCount()) {
+					this.run.maxHp = this.run.hp = 1_000_000
+					this.director.stressSpawn(stressCount())
+					this.perf = new PerfMeter()
+				}
+				break
+			case 'over':
+				// Keep `run` for the game-over card.
+				this.run.invuln = 0
+				this.setArena([])
+				break
+			case 'idle':
+				this.setArena([])
+				// World coordinates mean nothing on the portfolio: back onto the Start button.
+				this.spawnPlayerOnPedestal()
+				break
+		}
+	}
+
+	// Reveal: open the weapon picker once the character has landed (or after a hard cap).
+	private updateReveal(frameTime: number) {
+		this.enterTimer += frameTime
+		if (this.enterPickShown) return
+		const landed = this.player.grounded
+		if (
+			this.enterTimer >= ENTER_REVEAL_MAX_MS ||
+			(this.enterTimer >= ENTER_REVEAL_MIN_MS && landed)
+		) {
+			this.enterPickShown = true
+			openWeaponSelect()
+		}
+	}
+
+	private perf: PerfMeter | null = null // stress test timings
+
+	// A level-up pick, the shop or the pause menu freezes the sim (field kept).
+	private get frozen() {
+		return this.levelUpOpen || this.shopOpen || get(pausedStore)
+	}
+
 	// --- The loop -------------------------------------------------------------
 	private animate = (timestamp: number) => {
 		if (this.lastTime === 0) this.lastTime = timestamp
 		const frameTime = Math.min(timestamp - this.lastTime, MAX_FRAME_TIME)
 		this.lastTime = timestamp
 
+		const simStart = performance.now()
+		const alpha = this.simulate(frameTime)
+		const simMs = performance.now() - simStart
+		this.render(alpha)
+		if (this.perf && this.phase === 'playing') {
+			this.perf.record(simMs, performance.now() - simStart - simMs, enemiesStore.list.length)
+			this.perf.render(this.ctx)
+		}
+		this.rafId = requestAnimationFrame(this.animate)
+	}
+
+	// Everything that changes the game: phase changes, wave timers and fixed physics steps. Returns
+	// how far the frame sits between the last two steps, for render() to interpolate.
+	private simulate(frameTime: number): number {
+		const status = get(gameStatus)
+		if (status !== this.phase) this.changePhase(status)
 		if (this.canvasDirty) this.resizeCanvas()
 		if (this.platformsDirty) this.collectPlatforms()
 
-		const status = get(gameStatus)
 		const playing = status === 'playing'
-		const entering = status === 'entering'
-		// In the arena (world coords + camera + parallax) for the reveal, run and game-over card;
-		// the portfolio (screen coords, no camera) otherwise.
-		const inArena = playing || entering || status === 'over'
+		const inArena = status !== 'idle'
+		const paused = this.frozen
+		const run = this.run
+		const intermission = run.wavePhase === 'intermission'
 
-		// Rising edge of the reveal (idle/over → entering): build the arena the character falls INTO,
-		// clear stale field, and let gravity carry it down (DOM platforms drop out of collectPlatforms
-		// on leaving 'idle', so it falls through the page). NO teleport. Picker opens once landed.
-		if (entering && !this.wasEntering) {
-			this.clearAllPools()
-			this.shopOpen = false
-			this.intermission = false
-			this.spawnDwell = 0
-			this.spawnFlash = 0
-			this.shockRings.length = 0
-			this.damageNumbers.length = 0
-			this.pendingPlatforms = []
-			this.proceduralPlatforms = this.buildLayout(true) // the gentle intro arena the character drops into
-			this.platformsDirty = true // fold in the ledges + drop the DOM platforms so it falls
-			this.enterTimer = 0
-			this.enterPickShown = false
-			this.enteredFromReveal = true // the coming run keeps the fallen pose (no spawn-pad snap)
-			this.updateCamera(true) // centre the view before it starts falling
+		if (playing && !paused) this.updateWave(frameTime)
+		else if (status === 'entering') this.updateReveal(frameTime)
+		if (!paused) {
+			if (this.waveBanner > 0) this.waveBanner -= frameTime
+			if (this.spawnFlash > 0) this.spawnFlash -= frameTime
 		}
-		this.wasEntering = entering
-
-		// Falling edge of the arena (→ idle, i.e. a quit): the character's position is in world space,
-		// so pop it back onto the portfolio pedestal (screen space) for the returning CV.
-		if (this.wasInArena && !inArena) this.spawnPlayerOnPedestal()
-		this.wasInArena = inArena
-
-		// Rising edge of a run: reset run state. Reached via the reveal → arena + position already
-		// established (it fell in), so DON'T rebuild the layout or snap to the pad.
-		if (playing && !this.wasPlaying) {
-			this.clearAllPools()
-			// (Re)configure the Player from the character registry, then reset base stats. One class
-			// ships today (Punk); the registry stays the seam for re-adding classes.
-			this.player.applyCharacter(CHARACTERS.punk)
-			this.player.equip([get(startingWeapon)]) // the weapon chosen in the launch picker
-			this.resetUpgrades()
-			this.rerolls = BASE_REROLLS
-			this.levelUpOpen = false
-			this.pendingLevelUps = 0
-			this.milestone = null
-			this.weaponMilestoneDone = false
-			this.powerMilestoneDone = false
-			this.shopOpen = false
-			this.shopOffers = []
-			this.itemOffers = []
-			this.shockRings.length = 0
-			this.damageNumbers.length = 0
-			keys.power = false
-			this.spawnTimer = 0
-			this.invuln = 0
-			this.waveTimer = 0
-			this.intermission = false
-			this.spawnDwell = 0
-			this.spawnFlash = 0
-			// Reveal already built the wave-1 arena and let the character fall in, so keep both. The
-			// fallback (a run without a reveal — shouldn't happen) rebuilds + snaps in.
-			if (!this.enteredFromReveal || this.proceduralPlatforms.length === 0) {
-				this.pendingPlatforms = []
-				this.proceduralPlatforms = this.buildLayout(true) // fresh intro arena for wave 1
-				this.platformsDirty = true
-				this.placePlayerAtSpawn()
-			}
-			this.enteredFromReveal = false
-			// Open on the wave-1 theme banner.
-			this.waveBanner = WAVE_BANNER_MS
-			this.waveBannerLabel = waveDef(get(wave)).label
-		}
-		this.wasPlaying = playing
-
-		// A run that ended (Escape/quit) with a pick still open drops the pick.
-		if (!playing && this.levelUpOpen) {
-			this.levelUpOpen = false
-			this.pendingLevelUps = 0
-			this.milestone = null
-		}
-		// Sim freeze (field preserved): a level-up pick, the pause menu, or the shop.
-		const paused = this.levelUpOpen || this.shopOpen || get(pausedStore)
-
-		// Advance the wave on a timer, then spawn enemies at the current rate/cap. Frozen while a pick
-		// is open; the field is cleared once truly stopped.
-		if (playing && !paused) {
-			if (this.intermission) {
-				// Rest phase: no spawns/timer. The next wave starts once the player has held the
-				// pedestal for SPAWN_DWELL_MS (crossfading the arena layout meanwhile).
-				this.updateIntermission()
-			} else {
-				// Advance open rifts every frame (they emit hordes on their own timers).
-				this.director.updatePortals(frameTime)
-				this.waveTimer += frameTime
-				if (this.waveTimer >= waveDuration(get(wave))) {
-					this.enterIntermission()
-				} else {
-					this.spawnTimer += frameTime
-					if (this.spawnTimer >= waveSpawnInterval(get(wave))) {
-						this.director.spawnFromBudget()
-						this.spawnTimer = 0
-					}
-				}
-			}
-		} else if (entering) {
-			// Reveal in progress: no spawns/combat — the character falls in (update runs in the
-			// fixed-step block below). Open the picker once landed, or after a hard cap.
-			this.enterTimer += frameTime
-			const landed = !this.player.isFalling
-			if (
-				!this.enterPickShown &&
-				(this.enterTimer >= ENTER_REVEAL_MAX_MS ||
-					(this.enterTimer >= ENTER_REVEAL_MIN_MS && landed))
-			) {
-				this.enterPickShown = true
-				openWeaponSelect()
-			}
-		} else if (!playing) {
-			this.clearAllPools()
-			this.shopOpen = false
-			this.invuln = 0
-			this.waveBanner = 0
-			// Drop the arena ledges so the idle/home screen shows none (re-rolled on next run).
-			if (this.proceduralPlatforms.length || this.pendingPlatforms.length) {
-				this.proceduralPlatforms = []
-				this.pendingPlatforms = []
-				this.platformsDirty = true
-			}
-			this.intermission = false
-			this.spawnDwell = 0
-			this.spawnFlash = 0
-			if (this.shockRings.length) this.shockRings.length = 0
-			if (this.damageNumbers.length) this.damageNumbers.length = 0
-			keys.power = false
-		}
+		this.dimAlpha += ((inArena ? 1 : 0) - this.dimAlpha) * 0.12
 
 		// Entities are confined to the WORLD in the arena; to the viewport in portfolio mode (idle).
 		const bounds = inArena ? this.world : this.canvas
@@ -1035,25 +952,23 @@ export class GameWorld {
 			if (!paused) {
 				// Snapshot the self-culling pools (projectiles/gems/bombs/packs remove themselves in
 				// update()) so none is skipped. Enemies don't self-remove (death happens in
-				// resolveHits), so they iterate live + pass the live list for neighbour separation.
+				// resolveHits), so they iterate live.
 				projectilesStore.list
 					.slice()
 					.forEach((projectile) => projectile.update(STEP_DELTA, this.platforms))
 				// During the rest, boost the pickup radius so leftover gems sweep in on the walk back.
-				const magnet = this.intermission
-					? this.magnetRadius * INTERMISSION_MAGNET_MUL
-					: this.magnetRadius
+				const magnet = intermission ? run.magnetRadius * INTERMISSION_MAGNET_MUL : run.magnetRadius
 				xpGemsStore.list
 					.slice()
 					.forEach((gem) => gem.update(bounds, this.player, this.platforms, STEP_DELTA, magnet))
-				if (playing)
+				if (playing) {
+					this.separationGrid.rebuild(enemiesStore.list)
 					enemiesStore.list.forEach((enemy) =>
-						enemy.update(bounds, this.player, this.platforms, STEP_DELTA, enemiesStore.list)
+						enemy.update(bounds, this.player, this.platforms, STEP_DELTA, this.separationGrid)
 					)
+				}
 				if (playing)
-					bombsStore.list
-						.slice()
-						.forEach((bomb) => bomb.update(bounds, this.platforms, STEP_DELTA))
+					bombsStore.list.slice().forEach((bomb) => bomb.update(bounds, this.platforms, STEP_DELTA))
 				if (playing)
 					grenadesStore.list
 						.slice()
@@ -1066,9 +981,9 @@ export class GameWorld {
 					creditCratesStore.list
 						.slice()
 						.forEach((crate) => crate.update(bounds, this.platforms, STEP_DELTA))
-				this.player.update(bounds, keys, this.platforms, STEP_DELTA)
+				this.player.update(bounds, playerIntent(), this.platforms, STEP_DELTA)
 				// Special power (S): tick cooldown, fire on press, detonate a just-landed slam. After
-				// player.update so isFalling reflects this step's landing.
+				// player.update so `grounded` reflects this step's landing.
 				if (playing) {
 					this.updatePower()
 					this.resolveSlamLanding()
@@ -1081,35 +996,40 @@ export class GameWorld {
 					this.combat.resolveGemPickups()
 					this.combat.resolveHealthPickups()
 					this.combat.resolveCreditPickups()
-					if (this.regenPerStep > 0) this.applyRegen()
+					if (run.regenPerStep > 0) this.applyRegen()
 					this.combat.updateShield()
-					if (this.invuln > 0) this.invuln--
+					if (run.invuln > 0) run.invuln--
 					this.combat.resolvePlayerDamage()
 					this.combat.resolveEnemyShots()
 					this.combat.resolveBombs()
 					this.combat.resolveGrenades()
 				}
+				effectsStore.list.slice().forEach((effect) => effect.update())
+				this.combat.updateFx(FIXED_STEP)
 			}
 			this.accumulator -= FIXED_STEP
 		}
 		// Track the character after the step so the view follows this frame's movement.
 		if (inArena) this.updateCamera()
-		// Freeze interpolation + sprite animation while paused so entities hold still.
-		const alpha = paused ? 1 : this.accumulator / FIXED_STEP
-		const animDelta = paused ? 0 : frameTime / 12
+		// Hold the last step while paused so entities stay still.
+		return paused ? 1 : this.accumulator / FIXED_STEP
+	}
 
-		// Render once per frame, interpolating entities between their last two steps. Reset transform,
-		// clear the device canvas, then — IN THE ARENA ONLY — apply the fixed-view scale so world/
-		// parallax/HUD render in view units (zoom-invariant). Portfolio mode stays 1:1 device px so the
-		// character lines up with the real CV elements it climbs.
+	// Draw the current state, interpolating entities between their last two steps. Changes nothing.
+	// In the arena, draw in view units; on the portfolio, stay 1:1 with device pixels so the
+	// character lines up with the page elements it climbs.
+	private render(alpha: number) {
+		const playing = this.phase === 'playing'
+		const entering = this.phase === 'entering'
+		const inArena = this.phase !== 'idle'
+		const paused = this.frozen
+		const run = this.run
+		const intermission = run.wavePhase === 'intermission'
 		this.ctx.setTransform(1, 0, 0, 1, 0, 0)
 		this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
 		if (inArena) this.ctx.scale(this.viewScale, this.viewScale)
-		// Arena backdrop: a run hides the portfolio, so paint the parallax skyline behind the sprites,
-		// eased in/out (dimAlpha) so idle↔play crossfades. Held through the game-over card too, so
-		// death sits in the arena.
-		this.dimAlpha += ((get(gameStatus) !== 'idle' ? 1 : 0) - this.dimAlpha) * 0.12
-		// Only under the view scale (inArena); on a quit the CV returns without a mis-scaled draw.
+		// Arena backdrop behind the sprites, crossfaded in/out (dimAlpha). Only in the arena, so a quit
+		// doesn't draw it at the wrong scale over the portfolio.
 		if (inArena && this.dimAlpha > 0.01) this.drawParallax(this.dimAlpha)
 
 		// World space: shift everything by the camera in the arena. Portfolio mode is identity, so
@@ -1127,64 +1047,54 @@ export class GameWorld {
 		for (const platform of this.platforms) platform.draw(this.ctx)
 		// Spawn pad (home base for the shop), under the sprites. Shown during the reveal too.
 		if (playing || entering) this.drawSpawnPad()
-		// Next wave's ledges fade in over the hold (render-only until promoted).
-		if (playing && this.intermission)
-			for (const pf of this.pendingPlatforms) pf.draw(this.ctx)
 		// Pedestal call-to-action glow during the rest, and the launch burst after.
-		if (playing && this.intermission) this.drawSpawnGlow()
+		if (playing && intermission) this.drawSpawnGlow()
 		if (playing && this.spawnFlash > 0) this.drawSpawnFlash()
 		// Enemy rifts, behind the gems/enemies so hordes read as emerging in front.
 		if (playing) portalsStore.list.forEach((portal) => portal.draw(this.ctx))
 		xpGemsStore.list.forEach((gem) => gem.draw(this.ctx, alpha))
 		healthPacksStore.list.forEach((pack) => pack.draw(this.ctx, alpha))
 		creditCratesStore.list.forEach((crate) => crate.draw(this.ctx, alpha))
-		enemiesStore.list.forEach((enemy) => enemy.draw(this.ctx, animDelta, alpha))
+		enemiesStore.list.forEach((enemy) => enemy.draw(this.ctx, alpha))
 		bombsStore.list.forEach((bomb) => bomb.draw(this.ctx, alpha))
 		grenadesStore.list.forEach((grenade) => grenade.draw(this.ctx, alpha))
 		projectilesStore.list.forEach((projectile) => projectile.draw(this.ctx, alpha))
 		// Blink the player while invulnerable after a hit (always show it paused). Only body + gun
 		// blink — continuous-weapon FX are world effects and always render (no flamethrower strobe).
-		const blinkHidden = !paused && this.invuln > 0 && Math.floor(this.invuln / 6) % 2 !== 0
-		this.player.draw(this.ctx, animDelta, alpha, blinkHidden)
+		const blinkHidden = !paused && run.invuln > 0 && Math.floor(run.invuln / 6) % 2 !== 0
+		this.player.draw(this.ctx, alpha, blinkHidden)
 		// Shield bubble over the player (active run only).
 		if (playing) this.combat.drawShield(alpha)
 		// Passive items with a visual (drones) draw over the player.
 		if (playing) this.itemsDraw(alpha)
-		// Snapshot: Effect.draw() self-removes from the live pool when its animation ends.
-		effectsStore.list.slice().forEach((effect: Effect) => effect.draw(this.ctx))
-		// Nova / slam blast rings, over everything (age out even if the run just ended).
-		this.combat.drawShockRings(frameTime)
-		// Floating damage numbers, topmost so they read over sprites and rings.
-		this.combat.drawDamageNumbers(frameTime)
+		effectsStore.list.forEach((effect) => effect.draw(this.ctx))
+		// Nova / slam blast rings over everything, then damage numbers on top.
+		this.combat.drawShockRings()
+		this.combat.drawDamageNumbers()
 		this.ctx.restore() // end world space — HUD/overlays below are screen-fixed
 
 		if (playing) {
 			// HUD is drawn under the view scale (still in effect), so it uses view units.
 			const view = { width: this.viewW, height: this.viewH }
-			drawHud(this.ctx, view)
+			drawHud(this.ctx, view, run)
 			// Special-power badge (glyph + recharge wipe), or nothing until one is earned.
 			const pw = this.player.power
 			drawPowerHud(
 				this.ctx,
 				view,
 				pw
-					? { glyph: pw.type.glyph, color: pw.type.color, charge: 1 - pw.cooldown / Math.max(1, pw.cooldownSteps) }
+					? {
+							glyph: pw.type.glyph,
+							color: pw.type.color,
+							charge: 1 - pw.cooldown / Math.max(1, pw.cooldownSteps)
+						}
 					: null
 			)
+			drawJetpackHud(this.ctx, view, this.player.jetGauge)
 			if (this.waveBanner > 0)
-				drawWaveBanner(this.ctx, view, this.waveBanner, this.waveBannerLabel)
-			// During the rest, prompt the player back to spawn (pulsing) + hold-charge bar on the pedestal.
-			if (this.intermission && !this.shopOpen)
-				drawIntermissionPrompt(
-					this.ctx,
-					view,
-					0.5 + 0.5 * Math.sin(this.promptTick * 0.08),
-					this.spawnDwell / SPAWN_DWELL_MS
-				)
+				drawWaveBanner(this.ctx, view, this.waveBanner, run.wave, this.waveBannerLabel)
+			if (intermission && !this.shopOpen)
+				drawIntermissionPrompt(this.ctx, view, 0.5 + 0.5 * Math.sin(this.promptTick * 0.08))
 		}
-		if (this.waveBanner > 0) this.waveBanner -= frameTime
-		if (this.spawnFlash > 0) this.spawnFlash -= frameTime
-
-		this.rafId = requestAnimationFrame(this.animate)
 	}
 }

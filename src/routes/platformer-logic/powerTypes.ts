@@ -1,8 +1,5 @@
-// Data-driven special-power registry (sibling of enemyTypes.ts / weaponTypes.ts) — the seam
-// turning 'S' into a chosen active ability. The player carries at most ONE power (granted at a
-// milestone), fires it on S, then it cools down.
-// Adding a power = one entry here + a case in GameWorld.activatePower (dispatch lives in the
-// world since a power touches enemies/i-frames/player motion). Unused stat fields are left 0.
+// Special-power registry. The player holds at most one power, fires it with S, then it cools
+// down. A new power needs an entry here and a case in GameWorld.activatePower.
 
 export type PowerKind = 'dash' | 'slam' | 'nova'
 
@@ -22,6 +19,7 @@ export interface PowerType {
 	knockback: number // slam/nova: px the blast shoves each caught enemy
 }
 
+// prettier-ignore
 export const POWER_TYPES: Record<PowerKind, PowerType> = {
 	// Directional dodge: fast horizontal burst in the held/facing direction, invulnerable for
 	// its duration. No damage — pure repositioning on a short cooldown.

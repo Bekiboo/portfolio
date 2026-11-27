@@ -2,6 +2,10 @@ import { collision, getSprite, lerpPos } from './utils'
 import { projectilesStore } from '$lib/stores'
 import type { Platform } from './Platform'
 
+// Hitboxes, centred on pos and independent of the art.
+const BOLT_SIZE = { width: 30, height: 4 } // player bolt
+const ORB_SIZE = { width: 12, height: 12 } // enemy shot
+
 export class Projectile {
 	pos: { x: number; y: number }
 	prevPos: { x: number; y: number } // pre-step position (render interpolation)
@@ -9,7 +13,7 @@ export class Projectile {
 	height: number
 	width: number
 	speed: number
-	image!: HTMLImageElement
+	#sprite: ReturnType<typeof getSprite>
 	ticksCount = 0 // steps alive, for the lifetime cap
 	hostile = false // enemy shot (hurts player) vs player bolt (hurts enemies)
 	damage = 1 // HP removed on hit (player bolts; raised by Power Shot)
@@ -22,19 +26,14 @@ export class Projectile {
 	) {
 		this.pos = pos
 		this.prevPos = { x: pos.x, y: pos.y }
-		const s = getSprite('projectile', sprite)
-		this.image = s.img
-		this.height = s.height || 80
-		this.width = s.width || 48
+		this.#sprite = getSprite('projectile', sprite)
 		this.speed = opts.speed ?? 12
 		this.angle = angle
 		this.hostile = opts.hostile ?? false
 		this.damage = opts.damage ?? 1
-		// Enemy shots draw as a small orb, so give them a compact square hitbox.
-		if (this.hostile) {
-			this.width = 12
-			this.height = 12
-		}
+		const size = this.hostile ? ORB_SIZE : BOLT_SIZE
+		this.width = size.width
+		this.height = size.height
 	}
 
 	update(deltaTime: number, platforms: Platform[]) {
@@ -74,17 +73,8 @@ export class Projectile {
 			ctx.scale(1, -1)
 		}
 
-		ctx.drawImage(
-			this.image,
-			0,
-			0,
-			this.width,
-			this.height,
-			-this.width,
-			-this.height,
-			this.width * 2,
-			this.height * 2
-		)
+		const { img, width, height } = this.#sprite
+		ctx.drawImage(img, 0, 0, width, height, -width, -height, width * 2, height * 2)
 		ctx.restore()
 	}
 

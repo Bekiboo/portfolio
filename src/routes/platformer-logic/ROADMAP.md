@@ -10,55 +10,129 @@ fluide, plus sympa** avant d'ajouter du contenu. Le système multi-perso a été
 Idées de polish / feel à explorer (à trier ensemble) :
 
 - [x] **Vagues à thèmes** (`waves.ts`) : courbe authored au lieu du ramp continu. Chaque
-  vague introduit **un** vecteur à la fois (bikers → volants → brute → tireurs → chargers →
-  tourelles → bombardiers), tir tard, avance de départ plus lente (base 2,6 × speedMul).
-  Table `WAVES` (1→10) + tail procédural borné ; nom du thème dans la bannière. Durée :
-  14s pour V1-V2 (on-ramp), **30s à partir de V3** (`waveDuration`). À tuner : les
-  `cap`/`interval`/`speedMul`/`floors` par vague. Thèmes plus poussés → quand on aura plus
-  d'ennemis.
+      vague introduit **un** vecteur à la fois (bikers → volants → brute → tireurs → chargers →
+      tourelles → bombardiers), tir tard, avance de départ plus lente (base 2,6 × speedMul).
+      Table `WAVES` (1→10) + tail procédural borné ; nom du thème dans la bannière. Durée :
+      14s pour V1-V2 (on-ramp), **30s à partir de V3** (`waveDuration`). À tuner : les
+      `cap`/`interval`/`speedMul`/`floors` par vague. Thèmes plus poussés → quand on aura plus
+      d'ennemis.
 - [x] **Balance / bonus** : arme lvl 1 nerfée (cadence 28, projectiles lents à 8) ; tirs
-  ennemis à 70% ; bombes de drone bien plus visibles (anneau d'alerte). Bonus revus dans
-  `upgrades.ts` : +Velocity (proj. rapides), +Regen (1 PV/5s cumulable), +Spring (saut) ;
-  Focus rare & fort (÷2 dispersion), Magnet costaud & rare (+50) ; Iron (invuln) retiré.
+      ennemis à 70% ; bombes de drone bien plus visibles (anneau d'alerte). Bonus revus dans
+      `upgrades.ts` : +Velocity (proj. rapides), +Regen (1 PV/5s cumulable), +Spring (saut) ;
+      Focus rare & fort (÷2 dispersion), Magnet costaud & rare (+50) ; Iron (invuln) retiré.
 - [x] **Bouclier de base** : bulle qui absorbe 1 coup (base), éclate brièvement, régénère
-  1 charge / 8s (timer remis à zéro à chaque dégât). Interception centralisée dans
-  `GameWorld.damagePlayer` (couvre contact/tirs/bombes). Bonus `bulwark` (+1 charge, cap 4)
-  & `recharge` (+20% vitesse, plancher 3s). Idées suivantes : reflet de projectile, charge
-  qui explose en dégâts de zone au break.
+      1 charge / 8s (timer remis à zéro à chaque dégât). Interception centralisée dans
+      `GameWorld.damagePlayer` (couvre contact/tirs/bombes). Bonus `bulwark` (+1 charge, cap 4)
+      & `recharge` (+20% vitesse, plancher 3s). Idées suivantes : reflet de projectile, charge
+      qui explose en dégâts de zone au break.
 - [x] **Repos entre vagues + arène procédurale** : la phase de combat dure un temps borné
-  (30s V1, +10s/vague, plafond 60s — `waveDuration`), puis **intermission** : le terrain est
-  vidé (ennemis/tirs/bombes), gems/soins conservés pour le mop-up. Le joueur doit **revenir
-  sur le pédestal** (bouton Start, `atSpawn` = overlap horizontal + pieds près du haut) où un
-  **glow d'appel** pulse ; il doit **tenir la position `SPAWN_DWELL_MS` (1,5s)** — barre de
-  charge dans le prompt, glow qui s'intensifie. Pendant le maintien, l'**ancien layout se
-  fond (renderAlpha 1→0) et le nouveau apparaît (0→1)** ; à la fin, **flash** (`SPAWN_FLASH_MS`)
-  et la vague suivante démarre sur les nouvelles ledges (`buildLayout`, `Platform.visible`).
-  Consts tunables : `SPAWN_DWELL_MS`, `SPAWN_FLASH_MS`, nombre/placement des ledges.
+      (30s V1, +10s/vague, plafond 60s — `waveDuration`), puis **intermission** : le terrain est
+      vidé (ennemis/tirs/bombes), gems/soins conservés pour le mop-up. Le joueur doit **revenir
+      sur le pédestal** (bouton Start, `atSpawn` = overlap horizontal + pieds près du haut) où un
+      **glow d'appel** pulse ; il doit **tenir la position `SPAWN_DWELL_MS` (1,5s)** — barre de
+      charge dans le prompt, glow qui s'intensifie. Pendant le maintien, l'**ancien layout se
+      fond (renderAlpha 1→0) et le nouveau apparaît (0→1)** ; à la fin, **flash** (`SPAWN_FLASH_MS`)
+      et la vague suivante démarre sur les nouvelles ledges (`buildLayout`, `Platform.visible`).
+      Consts tunables : `SPAWN_DWELL_MS`, `SPAWN_FLASH_MS`. **Note :** l'arène n'est plus procédurale
+      → **niveaux authorés** (cf. §Verticalité & level design).
 - [x] **Portails d'ennemis** (`Portal.ts`) : au lieu d'éparpiller les ennemis un par un
-  depuis les bords (illisible, jamais jouissif à nettoyer), le spawn director **ouvre des
-  rifts porteurs d'un batch**. Un portail **télégraphe 2s** (`PORTAL_OPEN_MS`, aucun ennemi),
-  puis **déverse sa horde** un ennemi toutes les 200ms (`PORTAL_EMIT_MS`), puis se referme
-  (`PORTAL_CLOSE_MS`). Placement : rift **aérien** (bande d'altitude, côté alterné) pour les
-  volants, rift **au sol** (bord d'écran de préférence, parfois sur une ledge/perche) pour les
-  marcheurs. Les **tourelles** ne passent pas par un portail (elles perchent direct — unité
-  unique, pas un problème de dispersion). Le cerveau existant (floors/deficit/cull) est gardé
-  et sert à **assembler le batch** (`pickSpawnKind` → `MAX_HORDE`) ; les ennemis en file dans
-  un rift comptent dans le cap (`queuedCount`) pour ne pas surremplir pendant le télégraphe.
-  Visuel : rift fuchsia/violet (hostile — distinct du glow cyan ami du pédestal). Consts
-  tunables : `PORTAL_OPEN_MS`, `PORTAL_EMIT_MS`, `MAX_ACTIVE_PORTALS` (2), `MAX_HORDE` (6).
+      depuis les bords (illisible, jamais jouissif à nettoyer), le spawn director **ouvre des
+      rifts porteurs d'un batch**. Un portail **télégraphe 2s** (`PORTAL_OPEN_MS`, aucun ennemi),
+      puis **déverse sa horde** un ennemi toutes les 200ms (`PORTAL_EMIT_MS`), puis se referme
+      (`PORTAL_CLOSE_MS`). Placement : rift **aérien** (bande d'altitude, côté alterné) pour les
+      volants, rift **au sol** (bord d'écran de préférence, parfois sur une ledge/perche) pour les
+      marcheurs. Les **tourelles** ne passent pas par un portail (elles perchent direct — unité
+      unique, pas un problème de dispersion). Le cerveau existant (floors/deficit/cull) est gardé
+      et sert à **assembler le batch** (`pickSpawnKind` → `MAX_HORDE`) ; les ennemis en file dans
+      un rift comptent dans le cap (`queuedCount`) pour ne pas surremplir pendant le télégraphe.
+      Visuel : rift fuchsia/violet (hostile — distinct du glow cyan ami du pédestal). Consts
+      tunables : `PORTAL_OPEN_MS`, `PORTAL_EMIT_MS`, `MAX_ACTIVE_PORTALS` (2), `MAX_HORDE` (6).
 - [ ] Feedback de tir (recul, muzzle flash, screenshake léger).
 - [ ] Feedback d'impact / de mort plus lisible.
 - [ ] Feel du déplacement (accel/decel, coyote time, saut).
 - [ ] Lisibilité (contraste ennemis/CV, télégraphes d'attaque).
 - [ ] Audio / juice.
+- [~] **Verticalité & level design** : socle authoré fait, mécaniques du « pourquoi monter »
+  à venir (cf. section dédiée ci-dessous).
 
 > Analyse à part : extraire la logique en **jeu navigateur autonome** (plateformes réelles,
 > caméra, scrolling, scalabilité JS) → voir [`EXTRACTION.md`](./EXTRACTION.md).
 
+### Verticalité & level design
+
+**Constat de départ** : le gameplay se jouait entièrement en bas. L'ancien `buildLayout` procédural
+entassait toutes les ledges dans une seule bande centrale (~0.36→0.74 H) — pas de vrais étages, aucun
+intérêt à monter, level design plat. **Principe directeur** : monter n'a de sens que si ça **échange
+un risque contre une récompense (ou une sécurité)**. Tant que le haut est vide ou un abri gratuit,
+aucun agencement ne le rendra intéressant.
+
+**Le nœud (à garder en tête)** : les ennemis **au sol ne sautent pas** (`biker`/`brute`/`charger`/
+`shooter` — cf. `Enemy.#updateGround` : avancée horizontale + gravité, ils ne peuvent que _retomber_
+sur une ledge). Donc **une plateforme haute = immunité contre 4 des 6 types** ; seuls `flyer`,
+`bomber` et `turret` couvrent la hauteur. Aujourd'hui la verticalité est **possible et lisible mais
+pas encore arbitrée** : le meilleur move reste de camper une marche. C'est LE problème à résoudre
+avant que monter devienne un vrai choix.
+
+**Fait — niveaux authorés (remplace le procédural aléatoire)** : décision d'**abandonner la
+génération aléatoire** au profit de **niveaux dessinés à la main** (la verticalité intéressante est
+un problème de _composition_ : perche exposée, goulot, refuge sélectif — qu'aucun `Math.random()` ne
+place avec un sens).
+
+- **`arenas.ts`** — format de données : chaque arène = liste de `LedgeSpec` en coords **normalisées**
+  (x/y/w = fractions de `WORLD_W`/`WORLD_H` ; y=0 plafond, y=1 sol), flag `edge` pour les perches à
+  turret. Éditable à l'œil, indépendant de la résolution.
+- **Set de départ (4 arènes)**, une par feel : `intro` (douce/symétrique, forcée en vague 1) ·
+  `tour` (escalier serpentin collé au mur, moitié ouverte) · `ilots` (plateformes éparses + refuge
+  central) · `pont` (pont haut coupé par un trou = goulot). `instantiateArena` (+ **miroir**
+  horizontal → 2 présentations/arène), `makeArenaBag` (**shuffle-bag** : chaque arène passe une fois
+  avant répétition), `validateArena` (**garde de franchissabilité dev-only** : warn si une ledge
+  flotte hors de portée de saut de tout support en dessous). `buildLayout(intro?)` délègue.
+- **Franchissabilité** : saut simple ≈135px, double (toujours dispo) ≈250px ; les marches sont
+  authorées ≤ saut simple d'écart → **grimpable sans upgrade** (les upgrades de saut deviennent
+  _additives_, pas le ticket d'entrée). `REACH_V`/`REACH_H` dans `arenas.ts`.
+
+**À faire — le « pourquoi monter » (un MIX, chaque mécanique avec sa géométrie dédiée)** :
+
+- [ ] **Le haut = butin contesté** : meilleur loot (caisses/clusters XP/buffs) en hauteur, MAIS
+      renforcer la présence aérienne (flyers/turrets/bombers) pour que le haut ne soit jamais gratuit.
+- [ ] **Le sol = danger** : péril récurrent au sol (montée de lave / sol électrifié / nuée rampante)
+      → plateformes comme refuge. Attention : rend les marcheurs triviaux pendant le péril (rééquilibrer).
+- [ ] **Étages tactiques (ennemis grimpeurs)** : donner un saut/grimpe à certains marcheurs → la
+      hauteur devient un _avantage_ sans être une immunité. **La vraie correction du nœud ci-dessus.**
+- [ ] Authoring : agrandir le set d'arènes ; éventuel **éditeur visuel** (placer les ledges à la
+      souris → export) si le volume de niveaux le justifie.
+
+**Mobilité — bonus obtenables (décidé : via objets passifs `items.ts`, run-scoped)** : les aptitudes
+de déplacement sont des reliques (flag one-shot sur le `Player`, reset par `Player.resetMobility`), achetées
+à la boutique comme les autres items.
+
+- [x] **Parois verticales + wall jump** : `LedgeSpec.h` (fraction de `WORLD_H`) fait d'une spec une
+      **paroi** (`Platform.wall`, liseré vertical au rendu, exclue de la garde de franchissabilité). Wall
+      jump sur le `Player` (gated `canWallJump`) : cling + **wall-slide** (`WALL_SLIDE_MAX`), **coyote**
+      (`WALL_COYOTE`), **kick** away (`WALL_KICK_VX/STEPS`, un mini-dash sans i-frames) greffé dans
+      `jump()` quand plus de saut aérien. Contact détecté dans les collisions horizontales **et** les
+      bords du monde (les murs d'arène servent de surfaces). Relique `walljump` (Gantelets adhérents).
+      Arène **`puits`** de démo : puits à double paroi (express au wall-jump) **doublé** d'un escalier
+      (voie normale → pas de soft-lock sans l'aptitude). Consts de feel à tuner sur le Player.
+- [x] **Jet-pack (réserve)** : relique `jetpack` (Propulseur dorsal). Poussée sur **W maintenu en
+      l'air** (`#applyJetpack` : `JET_THRUST` > gravité, climb capé à `JET_VMAX`), **réserve** `jetFuel`
+      (0..`JET_MAX`) qui se vide en poussée et se **recharge au sol** (`JET_REGEN`) ; suppression pendant
+      dash/kick. **Jauge HUD** haut-gauche (`drawJetpackHud`, via `player.jetGauge`). Consts de feel en
+      tête de Player.ts.
+- [ ] **Double saut → déblocable** : aujourd'hui **inné** (`jumpAvailable = 2`). À basculer en relique
+      (base = saut simple) **une fois les arènes ré-authorées** pour un chemin de base au saut simple, les
+      zones hautes devenant _gated derrière la mobilité_ (couplage : la garde `REACH_V` suppose le double
+      saut ; prévoir un flag `gated` sur les specs pour les zones volontairement inatteignables sans relique).
+
+**Points d'intérêt dans les schémas d'arène** : des **ancres de spawn typées** authorées dans l'`Arena`
+(ex. 5 points « soin » → un soin apparaît aléatoirement sur l'un d'eux ; idem caisses de crédits, etc.).
+Le placement devient intentionnel au lieu d'aléatoire. Futur (noté) : **petites boutiques rogue à
+visiter** — un kiosque physique posé dans l'arène qu'on va voir, distinct du pédestal d'intermission.
+
 ## Cap suivant : refonte gameplay & économie (façon Brotato / DRG Survivor)
 
 Sortir du modèle « Vampire Survivors » (une seule monnaie XP, choix gratuit forcé) vers une
-**double couche** : XP = progression *forcée* générique ; crédits = pouvoir d'achat *choisi*,
+**double couche** : XP = progression _forcée_ générique ; crédits = pouvoir d'achat _choisi_,
 spécifique. Cinq systèmes, à construire dans cet ordre. **Décisions prises** : (1er chantier)
 **portails** ✅ ; armes = **archétypes mécaniquement distincts** (pas juste des skins) ;
 2e arme + pouvoir S = **récompense de palier de niveau** (carte spéciale, pas via boutique).
@@ -66,7 +140,7 @@ spécifique. Cinq systèmes, à construire dans cet ordre. **Décisions prises**
 1. **[x] Portails** (fait — cf. section polish ci-dessus). Indépendant des 4 autres.
 2. **[x] Refonte XP** : les gemmes **ne despawnent plus** (`XpGem` : plus de `LIFETIME`/blink —
    l'XP du run est toujours banquable, tension spatiale et non temporelle) ; **level-up = full PV**
-   (`chooseUpgrade`, appliqué *après* le pick pour que PV Max remonte au nouveau cap).
+   (`chooseUpgrade`, appliqué _après_ le pick pour que PV Max remonte au nouveau cap).
    **Pool XP = stats globales façon Brotato** (mis à jour après le chantier 5, cf. plus bas) :
    le pool ne contient plus **que des stats de personnage génériques**, le réglage par arme/pouvoir
    ayant migré à la boutique. Le flag intérimaire `WEAPON_UPGRADES_IN_XP` a été **retiré**.
@@ -77,7 +151,7 @@ spécifique. Cinq systèmes, à construire dans cet ordre. **Décisions prises**
      (cadence/count/spread/portée/vitesse), pas juste le skin.
    - Classe `Weapon` : muzzle + visée + cadence + stats upgradables **par arme** ; vise l'ennemi
      le plus proche **de son muzzle** via `nearestEnemy({pos:muzzle,width:0,height:0}, …)` (0 modif
-     `los.ts`). `Player.weapons: Weapon[]`, `Player.equip(kinds)` (1 = centrée, 2 = gauche/droite).
+     `los.ts`). `Player.weapons: Weapon[]`, `Player.grantWeapon(kind)` (1 = centrée, 2 = gauche/droite).
      `GameWorld.playerCombat` pilote chaque arme (vise + tire sur sa propre cadence).
    - Perso = **châssis** : `CharacterType` perd les stats de combat, gagne `weapons: WeaponKind[]`.
    - Upgrades d'arme retargées sur **toutes les armes tenues** (`forEach`) — deviendront per-arme
@@ -85,7 +159,7 @@ spécifique. Cinq systèmes, à construire dans cet ordre. **Décisions prises**
    - **Carte-palier faite** : au niveau `WEAPON_MILESTONE_LEVEL` (3), si le joueur est encore
      mono-arme, le level-up propose une **carte spéciale « NOUVELLE ARME »** (fuchsia, non
      rerollable, définitive) → choix de la 2e arme parmi les archétypes non tenus
-     (`weaponChoices`). `Player.addWeapon` ajoute sans réinitialiser la 1re (upgrades préservées).
+     (`weaponChoices`). `Player.grantWeapon` ajoute sans réinitialiser la 1re (upgrades préservées).
      Le Punk redémarre **mono-pistolet**. Flags reset par run (`weaponMilestoneDone`).
    - **Choix de l'arme de départ** : START (ou RESTART) ouvre un **picker « ARME DE DÉPART »**
      (`weaponSelectOpen`/`launchWith` dans `game.ts`, overlay dans `GameWrapper`, clic ou touches
@@ -114,7 +188,7 @@ spécifique. Cinq systèmes, à construire dans cet ordre. **Décisions prises**
      boutique) ; feel à tuner (portées/cooldowns/dégâts) ; combo maintien→relâche (charge) pas encore
      câblé ; sprites/VFX dédiés (anneau canvas + puff `smoke_14` pour l'instant).
 5. **[x] Crédits + boutique d'intermission** — fait :
-   - **Monnaie** : store `credits` (`game.ts`, reset par run), lue dans le HUD (`◈ N` ambre en haut
+   - **Monnaie** : `run.credits` (`RunState`, neuf à chaque run), lue dans le HUD (`◈ N` ambre en haut
      à droite). Nouveau drop **caisse de crédits** (`CreditCrate.ts` + `creditCratesStore`) : drop
      **rare** (`CREDIT_DROP_CHANCE` 8%) sur mort d'ennemi, tombe au sol, **pas de magnet** (détour
      volontaire), **ne despawne pas** (la monnaie ne se perd jamais avant la boutique). Ramassée à
@@ -164,8 +238,8 @@ clé est **architectural** : ajouter du contenu = **ajouter une entrée de data*
 moteur.
 
 - **Registry** `ITEM_TYPES` (`items.ts`) : chaque objet a `id/name/blurb/glyph/color/cost/maxStacks`
-  + les **hooks** auxquels il s'abonne. Instance = `ItemInstance` (`stacks` + `state: Record<string,
-  number>` pour l'état par copie, ex. positions/timers de drone).
+  - les **hooks** auxquels il s'abonne. Instance = `ItemInstance` (`stacks` + `state: Record<string,
+number>` pour l'état par copie, ex. positions/timers de drone).
 - **Hooks fan-out** (`GameWorld`, boucles fines `itemsOnX`) branchés aux seams :
   `onKill` (`onEnemyKilled`) · `onHit` (`resolveHits`) · `onDamaged` (`damagePlayer`, sur perte de PV
   réelle) · `onWaveStart` (`startNextWave`) · `onTick` (pas physique) · `onDraw` (rendu).
@@ -244,7 +318,7 @@ Le jeu était dessiné en fond du CV (voile de focus + trous sur les éléments 
   **tombe depuis là où il était** (les plateformes DOM disparaissent, il traverse la page vers le sol —
   **plus de téléport**). GameWorld ouvre le picker d'arme (`openWeaponSelect`) **une fois posé**
   (`ENTER_REVEAL_MIN_MS`, cap `MAX`). Donc l'environnement apparaît **avant** le choix d'arme, plus après.
-  Le run (`playing`) réutilise l'arène + la pose du reveal (`enteredFromReveal` saute le rebuild/snap).
+  Le run (`playing`) réutilise l'arène + la pose du reveal (`changePhase` ne refait l'arène et le snap que si on n'arrive pas du reveal).
 - **Socle de spawn in-game** : plus le bouton Start `[data-spawn]`, mais un pad dessiné bas-centre de
   l'arène (`spawnRect`/`drawSpawnPad`), affiché dès le reveal ; `atSpawn`/glow/flash le lisent.
   `placePlayerAtSpawn` ne sert plus qu'au fallback (run sans reveal). `spawnPlayerOnPedestal` (mount
@@ -257,6 +331,7 @@ dans git ; la partie « abilities » était en cours et non commitée (retirée 
 design est noté ici).
 
 **Point de reprise git** (la couche multi-perso committée) :
+
 - `5d8eea8` « Turret + Drone » — tourelle **alliée** déployable (`Turret.ts`) + `turretsStore`.
 - `ddb65da` « cyborg + biker » — classes joueur Biker (mêlée) & Cyborg (invocateur), UI de
   sélection, stats/upgrades par classe, dispatch `attackStyle`.

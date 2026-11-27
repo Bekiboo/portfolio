@@ -1,12 +1,10 @@
-import { get } from 'svelte/store'
-import { level, maxHp, playerHp } from '$lib/game'
 import type { GameWorld } from './GameWorld.svelte'
 import { WEAPON_TYPES, type WeaponKind } from './weaponTypes'
 import { POWER_TYPES, type PowerKind } from './powerTypes'
 import type { Weapon } from './Weapon'
 import type { Power } from './Power'
 
-// Run-scoped tunables — reset to base each run (GameWorld.resetUpgrades), bumped by the upgrades
+// Run-scoped tunables — reset to base each run (a new RunState), bumped by the upgrades
 // below. Caps keep the snowball from trivialising the game.
 export const BASE_INVULN = 72 // ~1.2s of i-frames after a hit
 export const BASE_MAGNET = 48 // XP-gem pickup radius (px) — small, so the player must sweep the floor
@@ -24,10 +22,10 @@ export const RANGE_STEP = 90 // px added per Optique pick
 export const MIN_FIRE_STEPS = 6 // hard floor on the fire cadence
 export const MIN_SPREAD = 0.01 // hard floor on inaccuracy (Focus can't go below this)
 export const REGEN_PER_STACK = 1 / 300 // one Regen stack = +1 HP / 5s (300 physics steps at 60Hz)
-export const BASE_REROLLS = 3 // rerolls granted per run (DRG-style agency without a shop)
+export const BASE_REROLLS = 3 // rerolls granted per run
 export const MIN_POWER_COOLDOWN = 24 // hard floor on a power's recharge (~0.4s) — shop Recharge can't go below
 
-// --- Brotato global-stat tuning (the XP pool) ---
+// --- Global-stat tuning (the XP pool) ---
 export const CRIT_MULT = 2 // a critical bolt deals this × its (already +Damage) damage
 export const MAX_CRIT = 0.75 // crit-chance cap
 export const MAX_DODGE = 0.6 // dodge-chance cap (never fully untouchable)
@@ -36,66 +34,61 @@ export const MAX_LIFESTEAL = 0.5 // life-steal proc-chance cap
 export const MAX_RANGE_BONUS = 360 // cap on the global engagement-range bonus
 export const MIN_FIRE_MUL = 0.4 // floor on the global cadence multiplier (Attack Speed)
 
-// On each level-up the game offers 3 of these at random. Most stack indefinitely (VS-style).
+// On each level-up the game offers 3 of these at random. Most stack indefinitely.
 // `apply`/`available` take the GameWorld so an upgrade can mutate run state.
 export type UpgradeKind = 'atk' | 'def' | 'util' | 'weapon' | 'power'
-// Economy split: 'generic' = forced VS-style XP rewards; 'weapon'/'power' = chosen ones that will
-// move to the paid credits shop. Tagged now so the migration is a one-line flip.
-export type UpgradeScope = 'generic' | 'weapon' | 'power'
 export interface Upgrade {
 	id: string
 	name: string
 	desc: string
 	kind: UpgradeKind
-	scope: UpgradeScope
 	apply: (w: GameWorld) => void
 	available?: (w: GameWorld) => boolean // hard gate: hides the pick (cap reached / situational)
 	weight?: (lvl: number) => number // rarity: higher = commoner. Power spikes thin out with level.
 }
 
-// The XP pool is purely global CHARACTER STATS — every pick modifies the character, never a single
-// weapon (per-weapon/power tuning lives in the paid shop below). GameWorld's combat resolution
-// reads these stat fields; Max HP / Speed / Regen bump the HP store / player.speed / regenPerStep.
+// XP picks are character-wide stats; per-weapon tuning is in the shop below.
+// prettier-ignore
 export const UPGRADES: Upgrade[] = [
 	// --- Offense ---
-	{ id: 'damage', name: 'Dégâts', desc: '+1 dégât à chaque tir', kind: 'atk', scope: 'generic',
-		apply: (w) => (w.bonusDamage += 1), weight: () => 3 },
-	{ id: 'attackspeed', name: 'Cadence', desc: "Vitesse d'attaque +10%", kind: 'atk', scope: 'generic',
-		apply: (w) => (w.fireRateMul = Math.max(MIN_FIRE_MUL, w.fireRateMul * 0.9)),
-		available: (w) => w.fireRateMul > MIN_FIRE_MUL, weight: () => 3 },
-	{ id: 'crit', name: 'Chance de critique', desc: '+6% de coup critique (×2 dégâts)', kind: 'atk', scope: 'generic',
-		apply: (w) => (w.critChance = Math.min(MAX_CRIT, w.critChance + 0.06)),
-		available: (w) => w.critChance < MAX_CRIT, weight: () => 2 },
-	{ id: 'range', name: 'Portée', desc: 'Ouvre le feu de plus loin (+60)', kind: 'atk', scope: 'generic',
-		apply: (w) => (w.rangeBonus = Math.min(MAX_RANGE_BONUS, w.rangeBonus + 60)),
-		available: (w) => w.rangeBonus < MAX_RANGE_BONUS, weight: () => 2 },
-	{ id: 'lifesteal', name: 'Vol de vie', desc: '+8% de chance de soigner sur tir touché', kind: 'atk', scope: 'generic',
-		apply: (w) => (w.lifeStealChance = Math.min(MAX_LIFESTEAL, w.lifeStealChance + 0.08)),
-		available: (w) => w.lifeStealChance < MAX_LIFESTEAL, weight: () => 1 },
+	{ id: 'damage', name: 'Dégâts', desc: '+1 dégât à chaque tir', kind: 'atk',
+		apply: (w) => (w.run.bonusDamage += 1), weight: () => 3 },
+	{ id: 'attackspeed', name: 'Cadence', desc: "Vitesse d'attaque +10%", kind: 'atk',
+		apply: (w) => (w.run.fireRateMul = Math.max(MIN_FIRE_MUL, w.run.fireRateMul * 0.9)),
+		available: (w) => w.run.fireRateMul > MIN_FIRE_MUL, weight: () => 3 },
+	{ id: 'crit', name: 'Chance de critique', desc: '+6% de coup critique (×2 dégâts)', kind: 'atk',
+		apply: (w) => (w.run.critChance = Math.min(MAX_CRIT, w.run.critChance + 0.06)),
+		available: (w) => w.run.critChance < MAX_CRIT, weight: () => 2 },
+	{ id: 'range', name: 'Portée', desc: 'Ouvre le feu de plus loin (+60)', kind: 'atk',
+		apply: (w) => (w.run.rangeBonus = Math.min(MAX_RANGE_BONUS, w.run.rangeBonus + 60)),
+		available: (w) => w.run.rangeBonus < MAX_RANGE_BONUS, weight: () => 2 },
+	{ id: 'lifesteal', name: 'Vol de vie', desc: '+8% de chance de soigner sur tir touché', kind: 'atk',
+		apply: (w) => (w.run.lifeStealChance = Math.min(MAX_LIFESTEAL, w.run.lifeStealChance + 0.08)),
+		available: (w) => w.run.lifeStealChance < MAX_LIFESTEAL, weight: () => 1 },
 	// --- Defense ---
-	{ id: 'maxhp', name: 'PV Max', desc: '+3 PV max (et soigne)', kind: 'def', scope: 'generic',
-		apply: () => { maxHp.update((m) => m + 3); playerHp.update((h) => h + 3) },
+	{ id: 'maxhp', name: 'PV Max', desc: '+3 PV max (et soigne)', kind: 'def',
+		apply: (w) => { w.run.maxHp += 3; w.run.hp += 3 },
 		weight: (lvl) => Math.max(1, 3 - Math.floor(lvl / 5)) },
-	{ id: 'armor', name: 'Armure', desc: 'Dégâts subis -8%', kind: 'def', scope: 'generic',
-		apply: (w) => (w.armorReduction = Math.min(MAX_ARMOR, w.armorReduction + 0.08)),
-		available: (w) => w.armorReduction < MAX_ARMOR, weight: () => 2 },
-	{ id: 'dodge', name: 'Esquive', desc: "+5% de chance d'esquiver un coup", kind: 'def', scope: 'generic',
-		apply: (w) => (w.dodgeChance = Math.min(MAX_DODGE, w.dodgeChance + 0.05)),
-		available: (w) => w.dodgeChance < MAX_DODGE, weight: () => 2 },
+	{ id: 'armor', name: 'Armure', desc: 'Dégâts subis -8%', kind: 'def',
+		apply: (w) => (w.run.armorReduction = Math.min(MAX_ARMOR, w.run.armorReduction + 0.08)),
+		available: (w) => w.run.armorReduction < MAX_ARMOR, weight: () => 2 },
+	{ id: 'dodge', name: 'Esquive', desc: "+5% de chance d'esquiver un coup", kind: 'def',
+		apply: (w) => (w.run.dodgeChance = Math.min(MAX_DODGE, w.run.dodgeChance + 0.05)),
+		available: (w) => w.run.dodgeChance < MAX_DODGE, weight: () => 2 },
 	// Passive heal: each stack adds +1 HP / 5s (GameWorld.applyRegen banks it).
-	{ id: 'regen', name: 'Régénération', desc: '+1 PV / 5 s (cumulable)', kind: 'def', scope: 'generic',
-		apply: (w) => (w.regenPerStep += REGEN_PER_STACK), weight: () => 2 },
+	{ id: 'regen', name: 'Régénération', desc: '+1 PV / 5 s (cumulable)', kind: 'def',
+		apply: (w) => (w.run.regenPerStep += REGEN_PER_STACK), weight: () => 2 },
 	// --- Utility ---
-	{ id: 'speed', name: 'Vitesse', desc: 'Déplacement plus rapide', kind: 'util', scope: 'generic',
+	{ id: 'speed', name: 'Vitesse', desc: 'Déplacement plus rapide', kind: 'util',
 		apply: (w) => (w.player.speed += 0.6), weight: () => 3 },
-	{ id: 'luck', name: 'Chance', desc: '+15% de drops (soins, crédits)', kind: 'util', scope: 'generic',
-		apply: (w) => (w.luck += 0.15), weight: () => 2 }
+	{ id: 'luck', name: 'Chance', desc: '+15% de drops (soins, crédits)', kind: 'util',
+		apply: (w) => (w.run.luck += 0.15), weight: () => 2 }
 ]
 
 // Draw 3 distinct available upgrades, weighted by rarity (power spikes show up less often, and
 // thin out further as the level climbs). Weighted sampling without replacement.
 export const rollChoices = (w: GameWorld): Upgrade[] => {
-	const lvl = get(level)
+	const lvl = w.run.level
 	// XP pool = the global stats above, minus any that hit their cap (their `available` gate).
 	const bag = UPGRADES.filter((u) => !u.available || u.available(w)).map((u) => ({
 		u,
@@ -118,20 +111,16 @@ export const rollChoices = (w: GameWorld): Upgrade[] => {
 	return picks
 }
 
-// Weapon-milestone offer: one card per archetype, each added as the second weapon
-// (Player.addWeapon; the first weapon's upgrades survive). Duplicates ARE offered on purpose —
-// twin weapons upgrade independently, so two of the same gun on divergent paths is valid. Shown in
-// place of the normal roll on the milestone level-up; never part of the XP pool.
-export const weaponChoices = (w: GameWorld): Upgrade[] => {
-	return (Object.keys(WEAPON_TYPES) as WeaponKind[])
-		.map((k) => ({
-			id: `weapon:${k}`,
-			name: WEAPON_TYPES[k].name,
-			desc: WEAPON_TYPES[k].blurb,
-			kind: 'weapon' as const,
-			scope: 'weapon' as const,
-			apply: (world: GameWorld) => world.player.addWeapon(k)
-		}))
+// Second-weapon offer at the milestone level-up: one card per archetype. Duplicates are allowed
+// (twin weapons upgrade independently).
+export const weaponChoices = (): Upgrade[] => {
+	return (Object.keys(WEAPON_TYPES) as WeaponKind[]).map((k) => ({
+		id: `weapon:${k}`,
+		name: WEAPON_TYPES[k].name,
+		desc: WEAPON_TYPES[k].blurb,
+		kind: 'weapon' as const,
+		apply: (world: GameWorld) => world.player.grantWeapon(k)
+	}))
 }
 
 // Power-milestone offer: one card per power the player doesn't hold, each equipping it as the
@@ -145,15 +134,13 @@ export const powerChoices = (w: GameWorld): Upgrade[] => {
 			name: POWER_TYPES[k].name,
 			desc: POWER_TYPES[k].blurb,
 			kind: 'power' as const,
-			scope: 'power' as const,
 			apply: (world: GameWorld) => world.player.equipPower(k)
 		}))
 }
 
 // --- Intermission shop ------------------------------------------------------------------------
-// The paid, chosen half of the economy: shop offers target a single held weapon/power INSTANCE (so
-// a dual-wielder tunes each gun separately). A template below is paired with a concrete Weapon or
-// Power at roll time (buildShopCandidates), captured in the offer's closures.
+// Shop offers target one held weapon or power instance: buildShopCandidates pairs each template
+// below with a concrete instance.
 
 interface WeaponShopTpl {
 	id: string
@@ -165,6 +152,7 @@ interface WeaponShopTpl {
 }
 
 // Per-weapon purchases — each bumps ONE weapon.
+// prettier-ignore
 const WEAPON_SHOP: WeaponShopTpl[] = [
 	{ id: 'rapid', name: 'Cadence +18%', desc: 'Tire plus vite', cost: 10,
 		apply: (wp) => (wp.fireSteps = Math.max(MIN_FIRE_STEPS, Math.round(wp.fireSteps * 0.82))),
@@ -196,6 +184,7 @@ interface PowerShopTpl {
 
 // Per-power purchases. Damage/radius offers gate themselves out for the dash (it has neither),
 // so a dash only ever sees Recharge.
+// prettier-ignore
 const POWER_SHOP: PowerShopTpl[] = [
 	{ id: 'cd', name: 'Recharge -15%', desc: 'Cooldown réduit', cost: 14,
 		apply: (pw) => (pw.cooldownSteps = Math.max(MIN_POWER_COOLDOWN, Math.round(pw.cooldownSteps * 0.85))),
@@ -227,7 +216,9 @@ const buildShopCandidates = (w: GameWorld): ShopOffer[] => {
 			out.push({
 				id: `w${i}:${t.id}`,
 				name: `${wp.type.name} · ${t.name}`,
-				desc: t.desc, cost: t.cost, kind: 'weapon',
+				desc: t.desc,
+				cost: t.cost,
+				kind: 'weapon',
 				apply: () => t.apply(wp),
 				available: () => t.available(wp)
 			})
@@ -240,7 +231,9 @@ const buildShopCandidates = (w: GameWorld): ShopOffer[] => {
 			out.push({
 				id: `p:${t.id}`,
 				name: `${pw.type.name} · ${t.name}`,
-				desc: t.desc, cost: t.cost, kind: 'power',
+				desc: t.desc,
+				cost: t.cost,
+				kind: 'power',
 				apply: () => t.apply(pw),
 				available: () => t.available(pw)
 			})
@@ -254,9 +247,9 @@ const buildShopCandidates = (w: GameWorld): ShopOffer[] => {
 export const rollShopOffers = (
 	w: GameWorld,
 	count: number,
-	exclude: Set<string> = new Set()
+	exclude: readonly string[] = []
 ): ShopOffer[] => {
-	const pool = buildShopCandidates(w).filter((o) => !exclude.has(o.id))
+	const pool = buildShopCandidates(w).filter((o) => !exclude.includes(o.id))
 	const picks: ShopOffer[] = []
 	const n = Math.min(count, pool.length)
 	for (let k = 0; k < n; k++) {

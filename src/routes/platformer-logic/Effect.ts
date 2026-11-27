@@ -12,11 +12,7 @@ export class Effect {
 	ticksCount = 0
 	centered: boolean
 
-	constructor(
-		pos: { x: number; y: number },
-		animation: string,
-		opts: { centered?: boolean } = {}
-	) {
+	constructor(pos: { x: number; y: number }, animation: string, opts: { centered?: boolean } = {}) {
 		this.centered = opts.centered ?? false
 		this.pos = pos
 		const s = getSprite('effect', animation)
@@ -31,11 +27,8 @@ export class Effect {
 	}
 
 	draw(ctx: CanvasRenderingContext2D) {
-		this.#animate()
-		// Drawn at 2× source. Default anchor (pos − halfFrame) lands the centre at
-		// pos + halfFrame — a low/offset anchor the footfall/pickup puffs are tuned to.
-		// `centered` anchors at pos − fullFrame so a 2× sprite is truly centred on pos
-		// (on-body bursts like deaths).
+		// Drawn at 2× source. The default anchor puts the centre at pos + halfFrame (what the
+		// footfall/pickup puffs are tuned to); `centered` puts it on pos (death bursts).
 		const ax = this.centered ? this.width : this.width / 2
 		const ay = this.centered ? this.height : this.height / 2
 		ctx.drawImage(
@@ -51,7 +44,8 @@ export class Effect {
 		)
 	}
 
-	#animate() {
+	// Advance one step; removes itself from the pool once the animation has played.
+	update() {
 		this.ticksCount++
 		if (this.ticksCount > this.ticksPerFrame) {
 			this.ticksCount = 0

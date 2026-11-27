@@ -1,13 +1,10 @@
 import { collision, GRAVITY, lerpPos } from './utils'
-import { grenadesStore } from '$lib/stores'
 import type { Platform } from './Platform'
 
 const MAX_AIRTIME = 200 // safety: detonate even if it never lands (~3s)
 
-// Player's Lance-grenade projectile. Arcs under gravity (Weapon.lob solves the launch onto the
-// aimed enemy) and blasts on the first thing it touches (platform/floor, or an enemy mid-arc via
-// CombatResolver). The blast + removal are applied by CombatResolver.resolveGrenades; this entity
-// owns only flight + a detonation flag. Friendly mirror of enemy Bomb: its AoE damages ENEMIES.
+// Player grenade: arcs under gravity (Weapon.lob aims it) and detonates on first contact.
+// CombatResolver.resolveGrenades applies the blast to enemies and removes it.
 export class Grenade {
 	pos: { x: number; y: number }
 	prevPos: { x: number; y: number } // pre-step position (render interpolation)
@@ -86,7 +83,7 @@ export class Grenade {
 		const x = p.x + this.width / 2
 		const y = p.y + this.height / 2
 		ctx.save()
-		// Dark casing + blinking warm fuse so an incoming grenade reads over the busy CV.
+		// Dark casing + blinking warm fuse so an incoming grenade reads over the arena.
 		const pulse = Math.floor(this.age / 5) % 2 === 0
 		const r = this.width / 2
 		ctx.shadowColor = '#f97316' // orange-500 glow

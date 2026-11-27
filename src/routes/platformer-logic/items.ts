@@ -1,8 +1,6 @@
-import { get } from 'svelte/store'
 import { enemiesStore, projectilesStore } from '$lib/stores'
-import { maxHp, playerHp } from '$lib/game'
 import { Projectile } from './Projectile'
-import { MAX_SHIELD_MAX, MIN_SHIELD_REGEN, MAX_JUMP, MAX_ARMOR } from './upgrades'
+import { MAX_SHIELD_MAX, MIN_SHIELD_REGEN, MAX_JUMP, MAX_ARMOR, MIN_FIRE_MUL } from './upgrades'
 import type { GameWorld } from './GameWorld.svelte'
 import type { Enemy } from './Enemy'
 
@@ -11,12 +9,10 @@ import type { Enemy } from './Enemy'
 const HP_FLOOR = 3
 const MIN_ARMOR = -0.5
 
-// --- Passive items (run-scoped RELICS) -------------------------------------------------------
-// Third acquisition channel (alongside XP stats and the weapon/power shop). Adding content is
-// DATA: an item is a registry entry subscribing to combat/lifecycle HOOKS that GameWorld fans out
-// to at fixed seams. Items may hold per-instance mutable `state` and stack up to `maxStacks`.
-// Reach the world only through GameWorld's public surface + the global entity stores — no engine
-// internals.
+// --- Passive items --------------------------------------------------------------------------
+// An item is a registry entry subscribing to hooks that GameWorld calls at fixed points. It may
+// hold per-instance `state` and stack up to `maxStacks`. Items only use GameWorld's public API
+// and the entity pools.
 
 // Per-instance scratch state, string-keyed so a stackable item can namespace per-copy slots
 // (x0/y0/cd0, x1/y1/cd1, …).
@@ -92,9 +88,9 @@ export const ITEM_TYPES: Record<string, ItemType> = {
 		cost: 22,
 		maxStacks: MAX_SHIELD_MAX - 1, // base shield is 1; this stacks up to the cap
 		onAcquire: (w) => {
-			w.shieldMax = Math.min(MAX_SHIELD_MAX, w.shieldMax + 1)
-			w.shieldCharges = w.shieldMax
-			w.shieldRegenSteps = Math.max(MIN_SHIELD_REGEN, w.shieldRegenSteps - 90)
+			w.run.shieldMax = Math.min(MAX_SHIELD_MAX, w.run.shieldMax + 1)
+			w.run.shieldCharges = w.run.shieldMax
+			w.run.shieldRegenSteps = Math.max(MIN_SHIELD_REGEN, w.run.shieldRegenSteps - 90)
 		}
 	},
 
@@ -110,6 +106,36 @@ export const ITEM_TYPES: Record<string, ItemType> = {
 		onAcquire: (w) => {
 			w.player.jumpStrength = Math.min(MAX_JUMP, w.player.jumpStrength + 1.5)
 			w.player.speed += 0.4
+		}
+	},
+
+	// Gantelets adhérents: unlocks the wall jump — cling to and kick off vertical surfaces. A pure
+	// mobility relic (one-shot flag on the Player, reset per run by Player.startRun).
+	walljump: {
+		id: 'walljump',
+		name: 'Gantelets adhérents',
+		blurb: 'Saut mural : accrochez-vous et rebondissez sur les parois',
+		glyph: '⇅',
+		color: '#a78bfa', // violet-400
+		cost: 26,
+		maxStacks: 1,
+		onAcquire: (w) => {
+			w.player.canWallJump = true
+		}
+	},
+
+	// Propulseur dorsal: unlocks the jet-pack — hold jump in the air to thrust off a fuel reserve
+	// that refills on the ground. Another pure mobility relic (Player flag + full reserve on grant).
+	jetpack: {
+		id: 'jetpack',
+		name: 'Propulseur dorsal',
+		blurb: 'Jet-pack : maintenez le saut en l’air pour vous propulser (réserve)',
+		glyph: '⇑',
+		color: '#fb923c', // orange-400
+		cost: 34,
+		maxStacks: 1,
+		onAcquire: (w) => {
+			w.player.grantJetpack()
 		}
 	},
 
@@ -149,14 +175,17 @@ export const ITEM_TYPES: Record<string, ItemType> = {
 							target.pos.x + target.width / 2 - s[kx]
 						)
 						projectilesStore.add(
-							new Projectile({ x: s[kx], y: s[ky] }, a, sprite, { damage: DRONE_DMG, speed: DRONE_SPEED })
+							new Projectile({ x: s[kx], y: s[ky] }, a, sprite, {
+								damage: DRONE_DMG,
+								speed: DRONE_SPEED
+							})
 						)
 						s[kc] = DRONE_FIRE
 					}
 				}
 			}
 		},
-		onDraw: (w, ctx, alpha, item) => {
+		onDraw: (_w, ctx, _alpha, item) => {
 			const s = item.state
 			for (let i = 0; i < item.stacks; i++) {
 				const x = s[`x${i}`]
@@ -176,8 +205,6 @@ export const ITEM_TYPES: Record<string, ItemType> = {
 				ctx.fill()
 				ctx.restore()
 			}
-			void w
-			void alpha
 		}
 	},
 
@@ -238,9 +265,9 @@ export const ITEM_TYPES: Record<string, ItemType> = {
 		maxStacks: 2,
 		tradeoff: true,
 		onAcquire: (w) => {
-			w.bonusDamage += 3
-			maxHp.update((m) => Math.max(HP_FLOOR, m - 4))
-			playerHp.update((h) => Math.min(get(maxHp), h))
+			w.run.bonusDamage += 3
+			w.run.maxHp = Math.max(HP_FLOOR, w.run.maxHp - 4)
+			w.run.hp = Math.min(w.run.maxHp, w.run.hp)
 		}
 	},
 	// Berserk: fires faster, but every hit hurts more.
@@ -254,8 +281,8 @@ export const ITEM_TYPES: Record<string, ItemType> = {
 		maxStacks: 2,
 		tradeoff: true,
 		onAcquire: (w) => {
-			w.fireRateMul *= 0.85
-			w.armorReduction = Math.max(MIN_ARMOR, w.armorReduction - 0.12)
+			w.run.fireRateMul = Math.max(MIN_FIRE_MUL, w.run.fireRateMul * 0.85)
+			w.run.armorReduction = Math.max(MIN_ARMOR, w.run.armorReduction - 0.12)
 		}
 	},
 	// Heavy plating: soaks damage, but slows you down.
@@ -269,7 +296,7 @@ export const ITEM_TYPES: Record<string, ItemType> = {
 		maxStacks: 2,
 		tradeoff: true,
 		onAcquire: (w) => {
-			w.armorReduction = Math.min(MAX_ARMOR, w.armorReduction + 0.12)
+			w.run.armorReduction = Math.min(MAX_ARMOR, w.run.armorReduction + 0.12)
 			w.player.speed = Math.max(2, w.player.speed - 0.6)
 		}
 	}
@@ -295,7 +322,7 @@ export interface ItemOffer {
 export const rollItemOffers = (
 	w: GameWorld,
 	count: number,
-	exclude: Set<string> = new Set()
+	exclude: readonly string[] = []
 ): ItemOffer[] => {
 	const pool: ItemOffer[] = []
 	for (const type of Object.values(ITEM_TYPES)) {
@@ -303,7 +330,7 @@ export const rollItemOffers = (
 		const max = type.maxStacks ?? 1
 		if (owned >= max) continue
 		const id = `item:${type.id}`
-		if (exclude.has(id)) continue
+		if (exclude.includes(id)) continue
 		pool.push({
 			id,
 			name: type.name,

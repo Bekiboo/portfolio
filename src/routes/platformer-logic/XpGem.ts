@@ -6,10 +6,8 @@ const MAGNET_RADIUS = 78 // pickup drift range toward the player
 const MAGNET_PULL = 0.9 // per-step accel toward the player inside the magnet
 const FRICTION = 0.86 // horizontal damping once grounded
 
-// A dropped XP shard: bursts from a dead enemy, falls under gravity, rests until
-// walked over (short-range magnet eases the final pickup). Never despawns — XP is
-// always bankable, so tension is spatial (drop down and sweep), not a timer. Still
-// falls, so the player can't farm from a safe perch.
+// XP shard dropped by a dead enemy: falls, then rests until picked up (short-range magnet).
+// Never despawns, so the player has to go down and sweep instead of racing a timer.
 export class XpGem {
 	pos: { x: number; y: number }
 	prevPos: { x: number; y: number } // pre-step pos, for render interpolation

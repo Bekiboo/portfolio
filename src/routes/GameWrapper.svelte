@@ -3,11 +3,6 @@
 	import { GameWorld } from './platformer-logic/GameWorld.svelte'
 	import {
 		gameStatus,
-		score,
-		wave,
-		xp,
-		level,
-		credits,
 		stopRun,
 		paused,
 		resumeGame,
@@ -19,7 +14,7 @@
 	import { WEAPON_TYPES } from './platformer-logic/weaponTypes'
 	import Button from './components/Button.svelte'
 
-	// The starting-weapon choices, in a stable order for the launch picker (keys 1–4).
+	// The starting-weapon choices, in a stable order for the launch picker (number keys).
 	const weaponList = Object.values(WEAPON_TYPES)
 
 	// Fixed full-viewport canvas overlay (pointer-events: none) that renders the
@@ -33,6 +28,7 @@
 
 	// While the launch picker is open, number keys pick the starter and Escape cancels;
 	// otherwise keys go to the game. (The mid-run milestone picker is handled in GameWorld.)
+	// prettier-ignore
 	const PICK_KEYS: Record<string, number> = {
 		Digit1: 0, Numpad1: 0, Digit2: 1, Numpad2: 1,
 		Digit3: 2, Numpad3: 2, Digit4: 3, Numpad4: 3, Digit5: 4, Numpad5: 4,
@@ -59,11 +55,11 @@
 		<div class="game-over pointer-events-auto select-none text-center">
 			<div class="font-bauhaus text-3xl font-bold tracking-widest text-red-500">GAME OVER</div>
 			<div class="mt-2 font-mono text-sm tracking-widest text-slate-300">
-				WAVE <span class="text-red-400">{$wave}</span>
+				WAVE <span class="text-red-400">{world.run.wave}</span>
 				<span class="mx-1 text-slate-600">·</span>
-				SCORE <span class="text-blue-400">{$score}</span>
+				SCORE <span class="text-blue-400">{world.run.score}</span>
 				<span class="mx-1 text-slate-600">·</span>
-				XP <span class="text-emerald-400">{$xp}</span>
+				XP <span class="text-emerald-400">{world.run.xp}</span>
 			</div>
 			<div class="mt-4 flex flex-col items-center gap-2">
 				<Button
@@ -91,9 +87,9 @@
 		<div class="pause-menu text-center">
 			<div class="font-bauhaus text-2xl font-bold tracking-widest text-slate-200">PAUSE</div>
 			<div class="mt-1 font-mono text-xs tracking-widest text-slate-400">
-				WAVE <span class="text-red-400">{$wave}</span>
+				WAVE <span class="text-red-400">{world.run.wave}</span>
 				<span class="mx-1 text-slate-600">·</span>
-				SCORE <span class="text-blue-400">{$score}</span>
+				SCORE <span class="text-blue-400">{world.run.score}</span>
 			</div>
 			<div class="mt-5 flex flex-col items-center gap-2">
 				<Button
@@ -137,14 +133,18 @@
 					Choisis ton pouvoir spécial (touche S)
 				</div>
 			{:else}
-				<div class="font-bauhaus text-2xl font-bold tracking-widest text-emerald-400">
-					LEVEL UP
+				<div class="font-bauhaus text-2xl font-bold tracking-widest text-emerald-400">LEVEL UP</div>
+				<div class="mt-1 font-mono text-xs tracking-widest text-slate-400">
+					NIVEAU {world.run.level}
 				</div>
-				<div class="mt-1 font-mono text-xs tracking-widest text-slate-400">NIVEAU {$level}</div>
 			{/if}
 			<div class="mt-4 flex flex-col gap-2">
 				{#each world.choices as choice, i (choice.id)}
-					<button class="upgrade" data-kind={choice.kind} onclick={() => world.chooseUpgrade(choice)}>
+					<button
+						class="upgrade"
+						data-kind={choice.kind}
+						onclick={() => world.chooseUpgrade(choice)}
+					>
 						<span class="key">{i + 1}</span>
 						<span class="flex flex-col items-start">
 							<span class="name">{choice.name}</span>
@@ -157,10 +157,10 @@
 				<button
 					class="reroll"
 					onclick={() => world.reroll()}
-					disabled={world.rerolls <= 0}
+					disabled={world.run.rerolls <= 0}
 					aria-label="Relancer les choix"
 				>
-					↻ Relancer <span class="reroll-count">{world.rerolls}</span>
+					↻ Relancer <span class="reroll-count">{world.run.rerolls}</span>
 				</button>
 				<div class="mt-3 font-mono text-[10px] tracking-widest text-slate-500 uppercase">
 					Clic ou touches 1 · 2 · 3 · R relance
@@ -182,7 +182,9 @@
 		<div class="shop text-center">
 			<div class="flex items-baseline justify-between">
 				<div class="font-bauhaus text-2xl font-bold tracking-widest text-amber-400">BOUTIQUE</div>
-				<div class="font-mono text-sm font-bold tracking-widest text-amber-300">◈ {$credits}</div>
+				<div class="font-mono text-sm font-bold tracking-widest text-amber-300">
+					◈ {world.run.credits}
+				</div>
 			</div>
 			<div class="mt-1 mb-3 font-mono text-xs tracking-widest text-slate-400">
 				Améliore tes armes &amp; ton pouvoir
@@ -194,7 +196,7 @@
 					<button
 						class="upgrade"
 						data-kind={offer.kind}
-						disabled={$credits < offer.cost}
+						disabled={world.run.credits < offer.cost}
 						onclick={() => world.buyOffer(offer)}
 					>
 						<span class="key">{i + 1}</span>
@@ -202,7 +204,7 @@
 							<span class="name">{offer.name}</span>
 							<span class="desc">{offer.desc}</span>
 						</span>
-						<span class="cost" class:short={$credits < offer.cost}>◈ {offer.cost}</span>
+						<span class="cost" class:short={world.run.credits < offer.cost}>◈ {offer.cost}</span>
 					</button>
 				{/each}
 				{#if world.shopOffers.length === 0}
@@ -218,7 +220,7 @@
 					<button
 						class="upgrade"
 						data-kind={offer.tradeoff ? 'tradeoff' : 'item'}
-						disabled={$credits < offer.cost}
+						disabled={world.run.credits < offer.cost}
 						onclick={() => world.buyItem(offer)}
 					>
 						<span class="key">{i + 4}</span>
@@ -226,7 +228,7 @@
 							<span class="name">{offer.glyph} {offer.name}</span>
 							<span class="desc">{offer.desc}</span>
 						</span>
-						<span class="cost" class:short={$credits < offer.cost}>◈ {offer.cost}</span>
+						<span class="cost" class:short={world.run.credits < offer.cost}>◈ {offer.cost}</span>
 					</button>
 				{/each}
 				{#if world.itemOffers.length === 0}
@@ -285,6 +287,7 @@
 <svelte:window
 	onkeydown={onKeyDown}
 	onkeyup={(e) => world.handleKeyUp(e)}
+	onblur={() => world.handleBlur()}
 	onscroll={() => world.markDirty()}
 	onresize={() => world.markDirty()}
 />

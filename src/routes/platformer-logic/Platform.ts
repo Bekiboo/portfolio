@@ -3,14 +3,15 @@ export class Platform {
 	height: number
 	top: number
 	left: number
-	// DOM-derived platforms (CV titles/buttons) collide but draw nothing (CV shows through).
-	// Arena ledges (GameWorld.buildLayout) set this so they render over the focus veil.
+	// DOM-derived platforms (portfolio titles/buttons) collide but draw nothing. Arena ledges set
+	// this so they render.
 	visible = false
-	// Between-wave swap fade: old ledges 1→0, new set 0→1 over the spawn dwell. 1 = fully drawn.
-	renderAlpha = 1
 	// Wall-flush perch ledges used as enemy spawn points (a perched turret fires inward).
 	// null = a regular interior ledge.
 	edge: 'left' | 'right' | null = null
+	// A tall vertical surface (authored with a height in arenas.ts) rather than a thin ledge — a
+	// wall-jump surface / obstacle. Excluded from the reachability guard (not a landing spot).
+	wall = false
 
 	constructor(width: number, height: number, top: number, left: number) {
 		this.width = width
@@ -20,12 +21,17 @@ export class Platform {
 	}
 
 	draw(ctx: CanvasRenderingContext2D) {
-		if (!this.visible || this.renderAlpha <= 0) return
-		// Stone ledge: slate body, lit top edge, shadowed underside — reads over the veil.
+		if (!this.visible) return
+		// Stone ledge: slate body, lit top edge, shadowed underside.
 		ctx.save()
-		ctx.globalAlpha = this.renderAlpha
 		ctx.fillStyle = '#1e293b' // slate-800 body
 		ctx.fillRect(this.left, this.top, this.width, this.height)
+		if (this.wall) {
+			// Lit vertical faces so a tall wall reads as a surface to cling to, not a slab.
+			ctx.fillStyle = '#475569' // slate-600
+			ctx.fillRect(this.left, this.top, 3, this.height)
+			ctx.fillRect(this.left + this.width - 3, this.top, 3, this.height)
+		}
 		ctx.fillStyle = '#64748b' // slate-500 lit top
 		ctx.fillRect(this.left, this.top, this.width, 4)
 		ctx.fillStyle = 'rgba(2, 6, 23, 0.5)' // shadowed underside

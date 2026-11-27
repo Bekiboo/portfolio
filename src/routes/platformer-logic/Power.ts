@@ -21,15 +21,6 @@ export class Power {
 		this.knockback = this.type.knockback
 	}
 
-	// Restore baseline stats on a fresh run (mirrors Weapon.reset / GameWorld.resetUpgrades).
-	reset() {
-		this.cooldownSteps = this.type.cooldownSteps
-		this.damage = this.type.damage
-		this.radius = this.type.radius
-		this.knockback = this.type.knockback
-		this.cooldown = 0
-	}
-
 	get ready(): boolean {
 		return this.cooldown <= 0
 	}

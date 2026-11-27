@@ -109,7 +109,7 @@ export class Bomb {
 		const x = p.x + this.width / 2
 		const y = p.y + this.height / 2
 		ctx.save()
-		// High-contrast warning: pulsing ring + warm body track easily over the busy CV.
+		// High-contrast warning: pulsing ring + warm body track easily over the arena.
 		const pulse = Math.floor(this.age / 5) % 2 === 0
 		const r = this.width / 2
 		ctx.beginPath() // pulsing warning ring

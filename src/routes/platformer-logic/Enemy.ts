@@ -1,4 +1,5 @@
-import { collision, getSprite, hasSprite, GRAVITY, lerpPos, type Bounds } from './utils'
+import { getSprite, hasSprite, lerpPos, type Bounds } from './utils'
+import { stepBody } from './physics'
 import { effectsStore, enemiesStore, projectilesStore, bombsStore } from '$lib/stores'
 import { Effect } from './Effect'
 import { Projectile } from './Projectile'
@@ -34,10 +35,34 @@ const FRAME_W = 48 // character sheet frame size (shared)
 const FRAME_H = 80
 // Elite modifier (spawned at wave milestones, see GameWorld): scaled-up, tankier version
 // of any kind, with a pulsing aura and a guaranteed credit drop.
-export const ELITE_SIZE_MUL = 1.45 // hitbox + sprite scale-up (GameWorld reuses this to place feet on the floor)
+export const ELITE_SIZE_MUL = 1.45 // hitbox + sprite scale-up (SpawnDirector reuses it to place feet on the floor)
 const ELITE_HEALTH_MUL = 6
 const ELITE_DAMAGE_BONUS = 1
 const ELITE_XP_MUL = 5
+
+// Enemies bucketed by x, so separation only compares neighbours instead of every pair.
+// Rebuilt each step before the enemies move; ±2 cells covers what moved within the step.
+export class SeparationGrid {
+	private cells = new Map<number, Enemy[]>()
+
+	rebuild(enemies: Enemy[]) {
+		for (const cell of this.cells.values()) cell.length = 0
+		for (const e of enemies) {
+			const k = this.key(e.pos.x)
+			const cell = this.cells.get(k)
+			if (cell) cell.push(e)
+			else this.cells.set(k, [e])
+		}
+	}
+
+	key(x: number) {
+		return Math.floor(x / SEPARATION_GAP)
+	}
+
+	cell(k: number) {
+		return this.cells.get(k)
+	}
+}
 
 // Enemy flavours sharing one body, defined by data in enemyTypes.ts. Movement differs per
 // `behavior`; drawing/hits/animation are shared. (Non-biker kinds share the cyborg sprite.)
@@ -48,6 +73,7 @@ export class Enemy {
 	pos: { x: number; y: number }
 	prevPos: { x: number; y: number } // position before the last physics step (render interp)
 	velocity: { x: number; y: number }
+	grounded = false
 	height: number
 	width: number
 	spriteScale: number
@@ -89,7 +115,13 @@ export class Enemy {
 
 	constructor(
 		pos: { x: number; y: number },
-		opts: { speed?: number; kind?: EnemyKind; health?: number; damage?: number; elite?: boolean } = {}
+		opts: {
+			speed?: number
+			kind?: EnemyKind
+			health?: number
+			damage?: number
+			elite?: boolean
+		} = {}
 	) {
 		this.kind = opts.kind ?? 'biker'
 		const t = ENEMY_TYPES[this.kind]
@@ -120,10 +152,10 @@ export class Enemy {
 		}
 		this.health = opts.health ?? t.health
 		this.maxHealth = this.health
-		this.damage = opts.damage ?? t.damage
+		this.damage = opts.damage ?? t.contactBase
 		this.xpValue = t.xp
 		// Elite: fold miniboss modifiers over the (wave-scaled) baselines. Size last so hitbox
-		// and sprite scale together; GameWorld places feet using ELITE_SIZE_MUL.
+		// and sprite scale together; SpawnDirector places feet using ELITE_SIZE_MUL.
 		if (opts.elite) {
 			this.elite = true
 			this.health = Math.round(this.health * ELITE_HEALTH_MUL)
@@ -144,34 +176,45 @@ export class Enemy {
 		target: Player,
 		platforms: Platform[],
 		deltaTime: number,
-		others: Enemy[] = []
+		grid?: SeparationGrid
 	) {
 		this.prevPos.x = this.pos.x
 		this.prevPos.y = this.pos.y
 
-		switch (this.behavior) {
-			case 'flyer': this.#updateFlyer(canvas, target, deltaTime); break
-			case 'shooter': this.#updateShooter(canvas, target, platforms, deltaTime); break
-			case 'bomber': this.#updateBomber(canvas, deltaTime); break
-			case 'turret': this.#updateTurret(canvas, platforms, deltaTime); break
-			case 'charger': this.#updateCharger(canvas, target, platforms, deltaTime); break
-			default: this.#updateGround(canvas, target, platforms, deltaTime) // 'ground': biker + brute
+		// Flyers and bombers move freely. Walkers pick a direction (a multiple of their speed) and
+		// go through the same physics as the player.
+		if (this.behavior === 'flyer') this.#updateFlyer(canvas, target, deltaTime)
+		else if (this.behavior === 'bomber') this.#updateBomber(canvas, deltaTime)
+		else {
+			this.velocity.x = this.#think(canvas, target, deltaTime) * this.speed
+			stepBody(this, platforms, canvas, deltaTime, { solid: false })
 		}
+		if (this.separates && grid) this.#separate(grid, deltaTime)
 
-		if (this.separates) this.#separate(others, deltaTime)
+		this.#animate(deltaTime)
+		if (this.hitFlash > 0) this.hitFlash--
+		if (this.elite) this.auraPhase += deltaTime
 	}
 
-	// Ground chaser: nudge horizontally toward the player (deadzone stops jitter
-	// when underneath), then fall and land on platforms.
-	#updateGround(canvas: Bounds, target: Player, platforms: Platform[], deltaTime: number) {
-		const dx = target.pos.x + target.width / 2 - (this.pos.x + this.width / 2)
-		if (Math.abs(dx) > DEADZONE) {
-			this.direction = dx < 0 ? 'left' : 'right'
-			this.pos.x += Math.sign(dx) * this.speed * deltaTime
+	#think(canvas: Bounds, target: Player, deltaTime: number): number {
+		switch (this.behavior) {
+			case 'shooter':
+				return this.#thinkShooter(canvas, target)
+			case 'turret':
+				return this.#thinkTurret(canvas, deltaTime)
+			case 'charger':
+				return this.#thinkCharger(target)
+			default:
+				return this.#thinkChaser(target) // 'ground': biker + brute
 		}
-		this.#applyGravity(deltaTime)
-		this.#checkForVerticalCollisions(platforms)
-		this.#keepWithinCanvas(canvas)
+	}
+
+	// Ground chaser: walk toward the player (the deadzone stops jitter when underneath).
+	#thinkChaser(target: Player) {
+		const dx = target.pos.x + target.width / 2 - (this.pos.x + this.width / 2)
+		if (Math.abs(dx) <= DEADZONE) return 0
+		this.direction = dx < 0 ? 'left' : 'right'
+		return Math.sign(dx)
 	}
 
 	// Homing flyer: drift at the player's centre with a gentle hover weave,
@@ -192,25 +235,21 @@ export class Enemy {
 		this.pos.y = Math.max(0, Math.min(this.pos.y, canvas.height - this.height))
 	}
 
-	// Ground gunner: hold a standoff band (back off if close, close in if far), face
-	// the player, and fire on cooldown while fully on-screen. Gravity/landing like the biker.
-	#updateShooter(canvas: Bounds, target: Player, platforms: Platform[], deltaTime: number) {
+	// Ground gunner: hold a standoff band (back off if close, close in if far), face the player,
+	// and fire on cooldown while fully inside the world.
+	#thinkShooter(canvas: Bounds, target: Player) {
 		const dx = target.pos.x + target.width / 2 - (this.pos.x + this.width / 2)
 		this.direction = dx < 0 ? 'left' : 'right'
-		const adx = Math.abs(dx)
-		if (adx < SHOOT_MIN) this.pos.x -= Math.sign(dx) * this.speed * deltaTime
-		else if (adx > SHOOT_MAX) this.pos.x += Math.sign(dx) * this.speed * deltaTime
-
-		this.#applyGravity(deltaTime)
-		this.#checkForVerticalCollisions(platforms)
-		this.#keepWithinCanvas(canvas)
-
 		if (this.fireCooldown > 0) {
 			this.fireCooldown--
 		} else if (this.pos.x > 0 && this.pos.x < canvas.width - this.width) {
 			this.#fire(target)
 			this.fireCooldown = this.fireInterval
 		}
+		const adx = Math.abs(dx)
+		if (adx < SHOOT_MIN) return -Math.sign(dx)
+		if (adx > SHOOT_MAX) return Math.sign(dx)
+		return 0
 	}
 
 	// Hovering bomber: patrols overhead and rains gravity bombs. Does NOT aim — area
@@ -219,7 +258,8 @@ export class Enemy {
 		this.bob += deltaTime
 		// Steer back toward centre near an edge; otherwise cruise.
 		if (this.pos.x < 40) this.velocity.x = Math.abs(this.velocity.x)
-		else if (this.pos.x > canvas.width - this.width - 40) this.velocity.x = -Math.abs(this.velocity.x)
+		else if (this.pos.x > canvas.width - this.width - 40)
+			this.velocity.x = -Math.abs(this.velocity.x)
 		this.pos.x += this.velocity.x * deltaTime
 		this.direction = this.velocity.x < 0 ? 'left' : 'right'
 		// Ease toward a high altitude band with a slow vertical bob.
@@ -243,8 +283,9 @@ export class Enemy {
 	}
 
 	// Rolling turret: trundles in from a side in jerky steps, stops fully, speeds up its idle
-	// as a tell, then fires a fan toward its cannon side. Never fires while moving.
-	#updateTurret(canvas: Bounds, platforms: Platform[], deltaTime: number) {
+	// as a tell, then fires a fan toward its cannon side. Never fires while moving. It rolls by
+	// moving itself to an exact stop, so it asks the physics for no walking.
+	#thinkTurret(canvas: Bounds, deltaTime: number) {
 		// Lazy init: face into the map from the spawn side. A perched turret never rolls
 		// (holds its spot, only aims/fires) so it can't trundle off a ledge.
 		if (this.turretDir === 0) {
@@ -302,10 +343,7 @@ export class Enemy {
 				}
 			}
 		}
-
-		this.#applyGravity(deltaTime)
-		this.#checkForVerticalCollisions(platforms)
-		this.#keepWithinCanvas(canvas)
+		return 0
 	}
 
 	// Next step: one TURRET_STEP toward the cannon, clamped to a margin so it rests on-screen.
@@ -318,39 +356,33 @@ export class Enemy {
 
 	// Charger: approach like a biker, then periodically wind up (telegraphed) and dash
 	// horizontally at high speed toward the player before recovering.
-	#updateCharger(canvas: Bounds, target: Player, platforms: Platform[], deltaTime: number) {
-		const dx = target.pos.x + target.width / 2 - (this.pos.x + this.width / 2)
-		const dy = target.pos.y - this.pos.y
-
+	#thinkCharger(target: Player) {
 		if (this.dashState === 'dash') {
-			this.pos.x += this.dashDir * this.speed * CHARGE_DASH_MULT * deltaTime
 			if (--this.dashTimer <= 0) {
 				this.dashState = 'approach'
 				this.dashCd = CHARGE_COOLDOWN
 			}
-		} else if (this.dashState === 'wind') {
+			return this.dashDir * CHARGE_DASH_MULT
+		}
+		if (this.dashState === 'wind') {
 			// Hold still for the telegraph, then launch.
 			if (--this.dashTimer <= 0) {
 				this.dashState = 'dash'
 				this.dashTimer = CHARGE_DASH
 			}
-		} else {
-			if (Math.abs(dx) > DEADZONE) {
-				this.direction = dx < 0 ? 'left' : 'right'
-				this.pos.x += Math.sign(dx) * this.speed * deltaTime
-			}
-			// Line up a dash when off cooldown and roughly level with the player.
-			if (--this.dashCd <= 0 && Math.abs(dx) < 460 && Math.abs(dy) < 120) {
-				this.dashState = 'wind'
-				this.dashTimer = CHARGE_WIND
-				this.dashDir = Math.sign(dx) || 1
-				this.direction = this.dashDir < 0 ? 'left' : 'right'
-			}
+			return 0
 		}
-
-		this.#applyGravity(deltaTime)
-		this.#checkForVerticalCollisions(platforms)
-		this.#keepWithinCanvas(canvas)
+		const dx = target.pos.x + target.width / 2 - (this.pos.x + this.width / 2)
+		const dy = target.pos.y - this.pos.y
+		// Line up a dash when off cooldown and roughly level with the player.
+		if (--this.dashCd <= 0 && Math.abs(dx) < 460 && Math.abs(dy) < 120) {
+			this.dashState = 'wind'
+			this.dashTimer = CHARGE_WIND
+			this.dashDir = Math.sign(dx) || 1
+			this.direction = this.dashDir < 0 ? 'left' : 'right'
+			return 0
+		}
+		return this.#thinkChaser(target)
 	}
 
 	// Fire a single hostile bolt at the player's centre, with a muzzle puff.
@@ -406,17 +438,22 @@ export class Enemy {
 
 	// Soft mutual repulsion so enemies chasing the same point fan out. Ground units
 	// spread horizontally only; flyers spread in both axes.
-	#separate(others: Enemy[], deltaTime: number) {
+	#separate(grid: SeparationGrid, deltaTime: number) {
 		let pushX = 0
 		let pushY = 0
-		for (const o of others) {
-			if (o === this) continue
-			const ox = o.pos.x - this.pos.x
-			const oy = o.pos.y - this.pos.y
-			if (Math.abs(ox) < SEPARATION_GAP && Math.abs(oy) < this.height * 0.8) {
-				pushX -= Math.sign(ox || 1) * (1 - Math.abs(ox) / SEPARATION_GAP)
-				if (this.separatesVertically) {
-					pushY -= Math.sign(oy || 1) * (1 - Math.abs(oy) / (this.height * 0.8))
+		const k = grid.key(this.pos.x)
+		for (let c = k - 2; c <= k + 2; c++) {
+			const cell = grid.cell(c)
+			if (!cell) continue
+			for (const o of cell) {
+				if (o === this) continue
+				const ox = o.pos.x - this.pos.x
+				const oy = o.pos.y - this.pos.y
+				if (Math.abs(ox) < SEPARATION_GAP && Math.abs(oy) < this.height * 0.8) {
+					pushX -= Math.sign(ox || 1) * (1 - Math.abs(ox) / SEPARATION_GAP)
+					if (this.separatesVertically) {
+						pushY -= Math.sign(oy || 1) * (1 - Math.abs(oy) / (this.height * 0.8))
+					}
 				}
 			}
 		}
@@ -424,14 +461,11 @@ export class Enemy {
 		if (this.separatesVertically) this.pos.y += pushY * SEPARATION_PUSH * deltaTime
 	}
 
-	draw(ctx: CanvasRenderingContext2D, deltaTime: number, alpha = 1) {
+	draw(ctx: CanvasRenderingContext2D, alpha = 1) {
 		const { x, y } = lerpPos(this, alpha)
-		this.#animate(deltaTime)
-		if (this.hitFlash > 0) this.hitFlash--
 
 		// Elite aura: pulsing amber halo so a miniboss reads at a glance.
 		if (this.elite) {
-			this.auraPhase += deltaTime
 			const cx = x + this.width / 2
 			const cy = y + this.height / 2
 			const r = Math.max(this.width, this.height) * (0.62 + 0.05 * Math.sin(this.auraPhase * 0.08))
@@ -555,37 +589,6 @@ export class Enemy {
 		if (this.ticksCount > this.ticksPerFrame) {
 			this.ticksCount = 0
 			this.frame = this.frame < this.maxFrame ? this.frame + 1 : 1
-		}
-	}
-
-	#applyGravity(deltaTime: number) {
-		this.pos.y += this.velocity.y * deltaTime
-		this.velocity.y += GRAVITY
-	}
-
-	#checkForVerticalCollisions(platforms: Platform[]) {
-		for (const platform of platforms) {
-			if (
-				collision(
-					{ left: this.pos.x, top: this.pos.y, width: this.width, height: this.height },
-					platform
-				)
-			) {
-				// Only resolve landing on top; ground units never move up, so ignore head
-				// bumps and let them pass platforms horizontally.
-				if (this.velocity.y > 0) {
-					this.velocity.y = 0
-					this.pos.y = platform.top - this.height
-					break
-				}
-			}
-		}
-	}
-
-	#keepWithinCanvas(canvas: Bounds) {
-		if (this.pos.y + this.height > canvas.height) {
-			this.velocity.y = 0
-			this.pos.y = canvas.height - this.height
 		}
 	}
 }

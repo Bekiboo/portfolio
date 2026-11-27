@@ -1,4 +1,3 @@
-import { get } from 'svelte/store'
 import { collision } from './utils'
 import { Effect } from './Effect'
 import { XpGem } from './XpGem'
@@ -17,7 +16,7 @@ import {
 	healthPacksStore,
 	creditCratesStore
 } from '$lib/stores'
-import { score, playerHp, maxHp, credits, addXp, gameOver } from '$lib/game'
+import { gameOver } from '$lib/game'
 import { CRIT_MULT } from './upgrades'
 import type { GameWorld } from './GameWorld.svelte'
 
@@ -27,17 +26,22 @@ const SHIELD_FLASH_STEPS = 12 // steps the shield break/absorb ring is drawn
 const CREDIT_DROP_CHANCE = 0.08 // chance a slain enemy drops a credit crate (rare)
 const CREDIT_CRATE_VALUE = 5 // credits banked per crate
 
-// Combat resolution split out of GameWorld: bolt/contact/bomb hits, kills + drops, the base
-// shield, life-steal, and the damage-number / shock-ring FX. Reads the run's upgrade stats
-// (which live on GameWorld, mutated by upgrades.ts) via `gw`. GameWorld keeps a thin
-// `shockwave()` forwarder so passive items (items.ts) trigger blasts through the same path.
+// Hits (bolts, contact, bombs, grenades), kills and drops, the base shield, life-steal and hit FX.
+// Reads the run's upgrade stats from GameWorld through `gw`.
 export class CombatResolver {
 	constructor(private gw: GameWorld) {}
 
 	// Blast at (cx, cy): damage + knockback every enemy within `radius`, spawn a ring + puff.
 	// Shared by nova (instant), slam (on landing) and passive items. Kills drop gem/score like a
 	// bolt (enemy.hit self-removes, onEnemyKilled banks).
-	shockwave(cx: number, cy: number, radius: number, damage: number, knockback: number, color: string) {
+	shockwave(
+		cx: number,
+		cy: number,
+		radius: number,
+		damage: number,
+		knockback: number,
+		color: string
+	) {
 		this.gw.shockRings.push({ x: cx, y: cy, max: radius, t: 1, color })
 		effectsStore.add(new Effect({ x: cx, y: cy }, 'smoke_14', { centered: true }))
 		for (const enemy of enemiesStore.list.slice()) {
@@ -71,16 +75,25 @@ export class CombatResolver {
 		})
 	}
 
-	// Age and draw the floating damage numbers (rise + fade over ~0.7s).
-	drawDamageNumbers(frameTime: number) {
-		for (let i = this.gw.damageNumbers.length - 1; i >= 0; i--) {
-			const d = this.gw.damageNumbers[i]
-			d.t -= frameTime / 700
-			d.y += (d.vy * frameTime) / 16
-			if (d.t <= 0) {
-				this.gw.damageNumbers.splice(i, 1)
-				continue
-			}
+	// Age the damage numbers (rise + fade over ~0.7s) and blast rings by `ms`, dropping spent ones.
+	updateFx(ms: number) {
+		const numbers = this.gw.damageNumbers
+		for (let i = numbers.length - 1; i >= 0; i--) {
+			const d = numbers[i]
+			d.t -= ms / 700
+			d.y += (d.vy * ms) / 16
+			if (d.t <= 0) numbers.splice(i, 1)
+		}
+		const rings = this.gw.shockRings
+		for (let i = rings.length - 1; i >= 0; i--) {
+			rings[i].t -= ms / 320
+			if (rings[i].t <= 0) rings.splice(i, 1)
+		}
+	}
+
+	// Floating damage numbers.
+	drawDamageNumbers() {
+		for (const d of this.gw.damageNumbers) {
 			this.gw.ctx.save()
 			this.gw.ctx.globalAlpha = Math.max(0, Math.min(1, d.t * 1.4))
 			this.gw.ctx.fillStyle = d.color
@@ -95,15 +108,9 @@ export class CombatResolver {
 		}
 	}
 
-	// Age and draw the blast rings (nova / slam). Visual only; expands and fades over ~0.32s.
-	drawShockRings(frameTime: number) {
-		for (let i = this.gw.shockRings.length - 1; i >= 0; i--) {
-			const ring = this.gw.shockRings[i]
-			ring.t -= frameTime / 320
-			if (ring.t <= 0) {
-				this.gw.shockRings.splice(i, 1)
-				continue
-			}
+	// Blast rings (nova / slam): expand and fade over ~0.32s.
+	drawShockRings() {
+		for (const ring of this.gw.shockRings) {
 			const grow = 0.45 + (1 - ring.t) * 0.95 // 45% → ~140% of the blast radius
 			this.gw.ctx.save()
 			this.gw.ctx.globalAlpha = Math.max(0, ring.t)
@@ -119,16 +126,14 @@ export class CombatResolver {
 	// Life Steal stat: a connecting bolt has `lifeStealChance` to heal 1 HP (capped at max).
 	// Chance-based, not per-hit flat, so many small bolts don't trivialise survival.
 	private tryLifeSteal() {
-		if (this.gw.lifeStealChance <= 0) return
-		if (get(playerHp) >= get(maxHp)) return
-		if (Math.random() < this.gw.lifeStealChance) {
-			playerHp.update((h) => Math.min(get(maxHp), h + 1))
-		}
+		if (this.gw.run.lifeStealChance <= 0) return
+		if (this.gw.run.fullHp) return
+		if (Math.random() < this.gw.run.lifeStealChance) this.gw.run.heal(1)
 	}
 
 	// Lethal hit: bank score, drop the XP gem (falls under gravity) and, while hurt, maybe a med-kit.
 	private onEnemyKilled(enemy: Enemy) {
-		score.update((s) => s + 1)
+		this.gw.run.score++
 		xpGemsStore.add(
 			new XpGem(
 				{ x: enemy.pos.x + enemy.width / 2 - 7, y: enemy.pos.y + enemy.height / 2 },
@@ -136,8 +141,8 @@ export class CombatResolver {
 			)
 		)
 		// Luck raises every drop chance: med-kits and crates roll at base × (1 + luck).
-		const luckMul = 1 + this.gw.luck
-		if (get(playerHp) < get(maxHp) && Math.random() < ENEMY_TYPES[enemy.kind].medkitDrop * luckMul) {
+		const luckMul = 1 + this.gw.run.luck
+		if (!this.gw.run.fullHp && Math.random() < ENEMY_TYPES[enemy.kind].medkitDrop * luckMul) {
 			healthPacksStore.add(
 				new HealthPack({ x: enemy.pos.x + enemy.width / 2 - 9, y: enemy.pos.y + enemy.height / 2 })
 			)
@@ -190,9 +195,9 @@ export class CombatResolver {
 				if (collision(enemyRect, projRect)) {
 					// Global stats layer over the bolt's damage: +Damage flat, then a Crit roll
 					// for CRIT_MULT×.
-					let dmg = projectile.damage + this.gw.bonusDamage
+					let dmg = projectile.damage + this.gw.run.bonusDamage
 					let crit = false
-					if (this.gw.critChance > 0 && Math.random() < this.gw.critChance) {
+					if (this.gw.run.critChance > 0 && Math.random() < this.gw.run.critChance) {
 						crit = true
 						dmg = Math.round(dmg * CRIT_MULT)
 						effectsStore.add(
@@ -219,37 +224,40 @@ export class CombatResolver {
 	private damagePlayer(amount = 1) {
 		// Dodge: a per-hit roll to avoid the hit. No i-frames, so each overlapping step rolls
 		// fresh — a high-dodge build flickers through contact.
-		if (this.gw.dodgeChance > 0 && Math.random() < this.gw.dodgeChance) {
-			effectsStore.add(new Effect({ x: this.gw.player.pos.x, y: this.gw.player.pos.y + 28 }, 'smoke_12'))
+		if (this.gw.run.dodgeChance > 0 && Math.random() < this.gw.run.dodgeChance) {
+			effectsStore.add(
+				new Effect({ x: this.gw.player.pos.x, y: this.gw.player.pos.y + 28 }, 'smoke_12')
+			)
 			return
 		}
-		this.gw.shieldRegenTimer = 0 // any incoming damage stalls shield regen
-		if (this.gw.shieldCharges > 0) {
-			this.gw.shieldCharges--
-			this.gw.invuln = this.gw.invulnSteps
-			this.gw.shieldFlash = SHIELD_FLASH_STEPS
-			this.gw.shieldFlashBig = this.gw.shieldCharges === 0 // full break reads bigger
+		this.gw.run.shieldRegenTimer = 0 // any incoming damage stalls shield regen
+		if (this.gw.run.shieldCharges > 0) {
+			this.gw.run.shieldCharges--
+			this.gw.run.invuln = this.gw.run.invulnSteps
+			this.gw.run.shieldFlash = SHIELD_FLASH_STEPS
+			this.gw.run.shieldFlashBig = this.gw.run.shieldCharges === 0 // full break reads bigger
 			return
 		}
 		// Armor reduces damage reaching HP, but a hit always lands for at least 1.
-		const dealt = Math.max(1, Math.round(amount * (1 - this.gw.armorReduction)))
-		const hp = get(playerHp) - dealt
-		playerHp.set(hp)
-		this.gw.invuln = this.gw.invulnSteps
-		effectsStore.add(new Effect({ x: this.gw.player.pos.x, y: this.gw.player.pos.y + 28 }, 'smoke_12'))
+		const dealt = Math.max(1, Math.round(amount * (1 - this.gw.run.armorReduction)))
+		this.gw.run.hp -= dealt
+		this.gw.run.invuln = this.gw.run.invulnSteps
+		effectsStore.add(
+			new Effect({ x: this.gw.player.pos.x, y: this.gw.player.pos.y + 28 }, 'smoke_12')
+		)
 		this.gw.itemsOnDamaged(dealt) // reactive items (thorns) fire on real HP loss
-		if (hp <= 0) gameOver()
+		if (this.gw.run.hp <= 0) gameOver()
 	}
 
 	// Regenerate the shield: one charge every shieldRegenSteps while below max and not recently
 	// hit (damagePlayer resets the timer). Flash VFX ticks down each step.
 	updateShield() {
-		if (this.gw.shieldFlash > 0) this.gw.shieldFlash--
-		if (this.gw.shieldCharges >= this.gw.shieldMax) return
-		this.gw.shieldRegenTimer++
-		if (this.gw.shieldRegenTimer >= this.gw.shieldRegenSteps) {
-			this.gw.shieldCharges++
-			this.gw.shieldRegenTimer = 0
+		if (this.gw.run.shieldFlash > 0) this.gw.run.shieldFlash--
+		if (this.gw.run.shieldCharges >= this.gw.run.shieldMax) return
+		this.gw.run.shieldRegenTimer++
+		if (this.gw.run.shieldRegenTimer >= this.gw.run.shieldRegenSteps) {
+			this.gw.run.shieldCharges++
+			this.gw.run.shieldRegenTimer = 0
 		}
 	}
 
@@ -262,19 +270,19 @@ export class CombatResolver {
 		const cy = py + this.gw.player.height / 2
 		const baseR = this.gw.player.width * 0.72
 		const ctx = this.gw.ctx
-		if (this.gw.shieldFlash > 0) {
-			const t = 1 - this.gw.shieldFlash / SHIELD_FLASH_STEPS // 0 → 1 over the burst
+		if (this.gw.run.shieldFlash > 0) {
+			const t = 1 - this.gw.run.shieldFlash / SHIELD_FLASH_STEPS // 0 → 1 over the burst
 			ctx.save()
 			ctx.globalAlpha = Math.max(0, 1 - t)
 			ctx.strokeStyle = '#67e8f9' // cyan-300
-			ctx.lineWidth = this.gw.shieldFlashBig ? 4 : 2
+			ctx.lineWidth = this.gw.run.shieldFlashBig ? 4 : 2
 			ctx.beginPath()
-			ctx.arc(cx, cy, baseR + (this.gw.shieldFlashBig ? 42 : 22) * t, 0, Math.PI * 2)
+			ctx.arc(cx, cy, baseR + (this.gw.run.shieldFlashBig ? 42 : 22) * t, 0, Math.PI * 2)
 			ctx.stroke()
 			ctx.restore()
 		}
-		if (this.gw.shieldCharges > 0) {
-			const strength = this.gw.shieldCharges / Math.max(1, this.gw.shieldMax)
+		if (this.gw.run.shieldCharges > 0) {
+			const strength = this.gw.run.shieldCharges / Math.max(1, this.gw.run.shieldMax)
 			ctx.save()
 			ctx.strokeStyle = '#38bdf8' // sky-400
 			ctx.shadowColor = '#38bdf8'
@@ -293,7 +301,7 @@ export class CombatResolver {
 
 	// Enemy contact → player takes a hit (unless in i-frames).
 	resolvePlayerDamage() {
-		if (this.gw.invuln > 0) return
+		if (this.gw.run.invuln > 0) return
 		const playerRect = {
 			width: this.gw.player.width,
 			height: this.gw.player.height,
@@ -318,7 +326,7 @@ export class CombatResolver {
 
 	// Hostile bolt hits the player → a hit, and the bolt is spent.
 	resolveEnemyShots() {
-		if (this.gw.invuln > 0) return
+		if (this.gw.run.invuln > 0) return
 		const playerRect = {
 			width: this.gw.player.width,
 			height: this.gw.player.height,
@@ -347,7 +355,7 @@ export class CombatResolver {
 		for (const bomb of bombsStore.list) {
 			if (bomb.state !== 'exploding' || bomb.damageApplied) continue
 			bomb.damageApplied = true
-			if (this.gw.invuln > 0) continue
+			if (this.gw.run.invuln > 0) continue
 			const dx = this.gw.player.pos.x + this.gw.player.width / 2 - bomb.centerX
 			const dy = this.gw.player.pos.y + this.gw.player.height / 2 - bomb.centerY
 			if (Math.hypot(dx, dy) <= bomb.blastRadius) this.damagePlayer(bomb.damage)
@@ -390,7 +398,7 @@ export class CombatResolver {
 					grenade.centerX,
 					grenade.centerY,
 					grenade.blastRadius,
-					grenade.damage + this.gw.bonusDamage,
+					grenade.damage + this.gw.run.bonusDamage,
 					GRENADE_KNOCKBACK,
 					'#fb923c' // orange-400 — reads as fire vs the cyan powers
 				)
@@ -404,7 +412,7 @@ export class CombatResolver {
 	// drawn wedge. Global +Damage layers on; crit skipped (continuous), life-steal procs per hit.
 	fireFlame(weapon: Weapon, muzzle: { x: number; y: number }) {
 		const range = weapon.attackRange
-		const dmg = weapon.damage + this.gw.bonusDamage
+		const dmg = weapon.damage + this.gw.run.bonusDamage
 		for (const enemy of enemiesStore.list.slice()) {
 			if (enemy.health <= 0) continue
 			const ex = enemy.pos.x + enemy.width / 2
@@ -430,7 +438,7 @@ export class CombatResolver {
 		const range = weapon.attackRange
 		const dirX = Math.cos(weapon.angle)
 		const dirY = Math.sin(weapon.angle)
-		const base = weapon.damage + this.gw.bonusDamage
+		const base = weapon.damage + this.gw.run.bonusDamage
 		const hits: { enemy: Enemy; proj: number }[] = []
 		for (const enemy of enemiesStore.list.slice()) {
 			if (enemy.health <= 0) continue
@@ -455,8 +463,7 @@ export class CombatResolver {
 		}
 	}
 
-	// Walk over a dropped gem (magnet eases the last few px) to bank its XP. Uncollected
-	// gems expire on the floor, so a pure camper forfeits them.
+	// Walk over a dropped gem (a magnet eases the last few px) to bank its XP.
 	resolveGemPickups() {
 		const gems = xpGemsStore.list.slice()
 		if (!gems.length) return
@@ -469,7 +476,7 @@ export class CombatResolver {
 		for (const gem of gems) {
 			const gemRect = { width: gem.width, height: gem.height, top: gem.pos.y, left: gem.pos.x }
 			if (collision(playerRect, gemRect)) {
-				const ups = addXp(gem.value * this.gw.xpMul)
+				const ups = this.gw.run.addXp(gem.value * this.gw.run.xpMul)
 				if (ups > 0) this.gw.queueLevelUps(ups)
 				xpGemsStore.delete(gem)
 			}
@@ -480,7 +487,7 @@ export class CombatResolver {
 	// later. Uncollected kits expire.
 	resolveHealthPickups() {
 		const packs = healthPacksStore.list.slice()
-		if (!packs.length || get(playerHp) >= get(maxHp)) return
+		if (!packs.length || this.gw.run.fullHp) return
 		const playerRect = {
 			width: this.gw.player.width,
 			height: this.gw.player.height,
@@ -490,7 +497,7 @@ export class CombatResolver {
 		for (const pack of packs) {
 			const packRect = { width: pack.width, height: pack.height, top: pack.pos.y, left: pack.pos.x }
 			if (collision(playerRect, packRect)) {
-				playerHp.update((h) => Math.min(get(maxHp), h + pack.heal))
+				this.gw.run.heal(pack.heal)
 				effectsStore.add(new Effect({ x: pack.pos.x, y: pack.pos.y }, 'smoke_12'))
 				healthPacksStore.delete(pack)
 			}
@@ -509,9 +516,14 @@ export class CombatResolver {
 			left: this.gw.player.pos.x
 		}
 		for (const crate of crates) {
-			const crateRect = { width: crate.width, height: crate.height, top: crate.pos.y, left: crate.pos.x }
+			const crateRect = {
+				width: crate.width,
+				height: crate.height,
+				top: crate.pos.y,
+				left: crate.pos.x
+			}
 			if (collision(playerRect, crateRect)) {
-				credits.update((c) => c + crate.value)
+				this.gw.run.credits += crate.value
 				effectsStore.add(new Effect({ x: crate.pos.x, y: crate.pos.y }, 'smoke_12'))
 				creditCratesStore.delete(crate)
 			}

@@ -1,21 +1,19 @@
-import { get } from 'svelte/store'
 import type { Bounds } from './utils'
-import { playerHp, maxHp, wave, level, score, levelXp, levelXpNeeded, credits } from '$lib/game'
+import type { RunState } from './RunState.svelte'
 
-// Canvas HUD + wave banner, drawn over the focus-mode veil so run state stays legible while the
-// page dims. Reads the reactive HUD stores (global run state) directly.
+// Canvas HUD + wave banner.
 
 // How long the "WAVE N" flash shows on advance.
 export const WAVE_BANNER_MS = 1400
 
 // HP gauge + wave/score line + XP bar.
-export const drawHud = (ctx: CanvasRenderingContext2D, canvas: Bounds) => {
+export const drawHud = (ctx: CanvasRenderingContext2D, canvas: Bounds, run: RunState) => {
 	const cx = canvas.width / 2
 	ctx.save()
 	ctx.textAlign = 'center'
 	ctx.textBaseline = 'middle'
-	const hp = Math.max(0, get(playerHp))
-	const cap = get(maxHp)
+	const hp = Math.max(0, run.hp)
+	const cap = run.maxHp
 
 	// HP gauge (red): single bar with 1-HP segment ticks.
 	const gW = 200
@@ -44,17 +42,13 @@ export const drawHud = (ctx: CanvasRenderingContext2D, canvas: Bounds) => {
 
 	ctx.font = '600 15px ui-monospace, monospace'
 	ctx.fillStyle = '#cbd5e1'
-	ctx.fillText(
-		`WAVE ${get(wave)}   ·   LVL ${get(level)}   ·   SCORE ${get(score)}`,
-		cx,
-		gy + gH + 18
-	)
+	ctx.fillText(`WAVE ${run.wave}   ·   LVL ${run.level}   ·   SCORE ${run.score}`, cx, gy + gH + 18)
 
 	// Credits readout (amber shop currency) pinned top-right, clear of the centred stack.
 	ctx.textAlign = 'right'
 	ctx.font = '700 14px ui-monospace, monospace'
 	ctx.fillStyle = '#fbbf24' // amber-400
-	ctx.fillText(`◈ ${get(credits)}`, canvas.width - 16, gy + gH / 2 + 0.5)
+	ctx.fillText(`◈ ${run.credits}`, canvas.width - 16, gy + gH / 2 + 0.5)
 	ctx.textAlign = 'center'
 
 	// XP-to-next-level bar (emerald), fills as gems are banked.
@@ -62,7 +56,7 @@ export const drawHud = (ctx: CanvasRenderingContext2D, canvas: Bounds) => {
 	const barH = 5
 	const bx = cx - barW / 2
 	const by = gy + gH + 32
-	const pct = Math.max(0, Math.min(1, get(levelXp) / get(levelXpNeeded)))
+	const pct = Math.max(0, Math.min(1, run.levelXp / run.levelXpNeeded))
 	ctx.fillStyle = 'rgba(15, 23, 42, 0.7)'
 	ctx.fillRect(bx, by, barW, barH)
 	ctx.fillStyle = '#34d399'
@@ -108,12 +102,42 @@ export const drawPowerHud = (
 	ctx.restore()
 }
 
+// Jet-pack fuel gauge, pinned top-left (a resource meter, clear of the centred HUD). `fuel` is 0→1;
+// null hides it (no jet-pack held). Turns dim/orange near empty so you feel the reserve running out.
+export const drawJetpackHud = (
+	ctx: CanvasRenderingContext2D,
+	canvas: Bounds,
+	fuel: number | null
+) => {
+	if (fuel === null) return
+	const x = 16
+	const y = 24
+	const w = 60
+	const h = 8
+	const f = Math.max(0, Math.min(1, fuel))
+	ctx.save()
+	ctx.textAlign = 'left'
+	ctx.textBaseline = 'middle'
+	ctx.fillStyle = 'rgba(15, 23, 42, 0.8)' // slate-900 track
+	ctx.fillRect(x, y, w, h)
+	ctx.fillStyle = f > 0.25 ? '#fb923c' : '#9a3412' // orange-400, darkening near empty
+	ctx.fillRect(x, y, w * f, h)
+	ctx.strokeStyle = 'rgba(100, 116, 139, 0.7)' // slate-500
+	ctx.lineWidth = 1
+	ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1)
+	ctx.fillStyle = '#fdba74' // orange-300
+	ctx.font = '700 8px ui-monospace, monospace'
+	ctx.fillText('JET', x, y - 6)
+	ctx.restore()
+}
+
 // Brief "WAVE N" flash (theme name below) on difficulty step-up. `waveBanner` is the ms
 // remaining on the banner (WAVE_BANNER_MS → 0).
 export const drawWaveBanner = (
 	ctx: CanvasRenderingContext2D,
 	canvas: Bounds,
 	waveBanner: number,
+	wave: number,
 	label = ''
 ) => {
 	const t = waveBanner / WAVE_BANNER_MS // 1 → 0 over the banner's life
@@ -125,7 +149,7 @@ export const drawWaveBanner = (
 	const cy = canvas.height * 0.26
 	ctx.fillStyle = '#f87171' // red-400
 	ctx.font = '700 34px ui-monospace, monospace'
-	ctx.fillText(`WAVE ${get(wave)}`, cx, cy)
+	ctx.fillText(`WAVE ${wave}`, cx, cy)
 	if (label) {
 		ctx.fillStyle = '#fca5a5' // red-300
 		ctx.font = '600 15px ui-monospace, monospace'
@@ -134,14 +158,11 @@ export const drawWaveBanner = (
 	ctx.restore()
 }
 
-// Rest-phase prompt: shown while a wave is cleared and the player must walk back to the pedestal
-// and hold. `pulse` (0→1) breathes the CTA; `progress` (0→1) is the dwell charge — once non-zero,
-// swap copy to "hold" and draw a charging bar.
+// Rest-phase prompt sending the player back to the pedestal. `pulse` (0→1) breathes the text.
 export const drawIntermissionPrompt = (
 	ctx: CanvasRenderingContext2D,
 	canvas: Bounds,
-	pulse: number,
-	progress: number
+	pulse: number
 ) => {
 	ctx.save()
 	ctx.textAlign = 'center'
@@ -151,24 +172,9 @@ export const drawIntermissionPrompt = (
 	ctx.fillStyle = '#7dd3fc' // sky-300
 	ctx.font = '700 26px ui-monospace, monospace'
 	ctx.fillText('VAGUE TERMINÉE', cx, cy)
-	if (progress > 0) {
-		ctx.fillStyle = '#e2e8f0' // slate-200
-		ctx.font = '600 14px ui-monospace, monospace'
-		ctx.fillText('MAINTENEZ LA POSITION…', cx, cy + 28)
-		// Charging bar for the dwell.
-		const barW = 180
-		const barH = 6
-		const bx = cx - barW / 2
-		const by = cy + 44
-		ctx.fillStyle = 'rgba(15, 23, 42, 0.7)'
-		ctx.fillRect(bx, by, barW, barH)
-		ctx.fillStyle = '#67e8f9' // cyan-300
-		ctx.fillRect(bx, by, barW * Math.min(1, progress), barH)
-	} else {
-		ctx.globalAlpha = 0.55 + 0.45 * pulse
-		ctx.fillStyle = '#e2e8f0' // slate-200
-		ctx.font = '600 14px ui-monospace, monospace'
-		ctx.fillText('↩ RETOURNEZ AU DÉPART — BOUTIQUE', cx, cy + 28)
-	}
+	ctx.globalAlpha = 0.55 + 0.45 * pulse
+	ctx.fillStyle = '#e2e8f0' // slate-200
+	ctx.font = '600 14px ui-monospace, monospace'
+	ctx.fillText('↩ RETOURNEZ AU DÉPART (BOUTIQUE)', cx, cy + 28)
 	ctx.restore()
 }

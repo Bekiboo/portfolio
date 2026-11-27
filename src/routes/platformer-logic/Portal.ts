@@ -2,8 +2,8 @@ import type { EnemyKind } from './enemyTypes'
 import type { Platform } from './Platform'
 
 // Enemy rift: telegraphs for OPEN_MS (warning beat, no enemies yet), disgorges its queued horde
-// one unit every EMIT_MS from a single legible spot, then collapses over CLOSE_MS. GameWorld owns
-// the stats + pool; the Portal only holds the queue and reports kinds to materialise each tick.
+// one unit every EMIT_MS from a single legible spot, then collapses over CLOSE_MS. SpawnDirector
+// owns the stats + pool; the Portal only holds the queue and reports kinds to materialise each tick.
 export const PORTAL_OPEN_MS = 2000 // telegraph before the first enemy (~2s warning, per design)
 export const PORTAL_EMIT_MS = 200 // gap between disgorged units — a quick stream so it reads as a horde
 export const PORTAL_CLOSE_MS = 520 // collapse animation once the queue is empty
@@ -81,10 +81,8 @@ export class Portal {
 		return 1
 	}
 
-	// Hostile fuchsia/violet rift — deliberately NOT the pedestal's friendly cyan. Filled cube-by-cube
-	// on a centre-anchored grid; cube colour banded by box distance (dark core → purple → fuchsia rim)
-	// and modulated by rotating spokes for a swirling look. Outer ring erodes and spits ember cubes;
-	// telegraph pulses loudest while opening.
+	// Hostile rift drawn cube by cube on a centred grid: colour bands by distance from the centre,
+	// rotating spokes for the swirl, and an eroding rim that spits embers.
 	draw(ctx: CanvasRenderingContext2D) {
 		const s = this.scale()
 		if (s <= 0.001) return
@@ -121,9 +119,12 @@ export class Portal {
 					// Ragged pixel edge: eat away outer cubes on a hashed flicker.
 					if (d > 0.82 && cubeNoise(ix, iy, slice) > 0.45 + (1 - d) * 2) continue
 					let color: string
-					if (d < 0.3) color = '#110421' // near-black core
-					else if (d < 0.6) color = swirl > 0.6 ? '#7e22ce' : '#4a1d80' // purple band
-					else if (d < 0.85) color = swirl > 0.5 ? '#d946ef' : '#a021d6' // fuchsia band
+					if (d < 0.3)
+						color = '#110421' // near-black core
+					else if (d < 0.6)
+						color = swirl > 0.6 ? '#7e22ce' : '#4a1d80' // purple band
+					else if (d < 0.85)
+						color = swirl > 0.5 ? '#d946ef' : '#a021d6' // fuchsia band
 					else color = swirl > 0.7 ? '#fae8ff' : '#e879f9' // hot rim pixels
 					ctx.fillStyle = color
 					ctx.fillRect(sx, sy, CUBE, CUBE)
