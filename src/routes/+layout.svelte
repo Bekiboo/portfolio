@@ -1,6 +1,6 @@
 <script>
 	import '../app.css'
-	import { gameStatus } from '$lib/game'
+	import { gameStatus } from '$lib/platformer/game'
 
 	/** @type {{children?: import('svelte').Snippet}} */
 	let { children } = $props()
@@ -12,7 +12,7 @@
 	// the character can roam/climb it. Only decoupled on wide viewports (the game is desktop-only).
 	let inGame = $derived($gameStatus !== 'idle' && windowWidth > 1024)
 
-	/** @type {typeof import('./GameWrapper.svelte').default | null} */
+	/** @type {typeof import('$lib/platformer/GameWrapper.svelte').default | null} */
 	let GameWrapper = $state(null)
 
 	// Lazy-load the background platformer (its JS chunk + sprite images) only on
@@ -21,7 +21,7 @@
 	// place, so mounting the game never re-parents (and re-animates) it.
 	$effect(() => {
 		if (windowWidth > 1024 && !GameWrapper) {
-			import('./GameWrapper.svelte').then((m) => (GameWrapper = m.default))
+			import('$lib/platformer/GameWrapper.svelte').then((m) => (GameWrapper = m.default))
 		}
 	})
 </script>

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Button from './Button.svelte'
-	import { gameStatus, requestLaunch, pauseGame } from '$lib/game'
+	import { gameStatus, requestLaunch, pauseGame } from '$lib/platformer/game'
 
 	// While playing, the button pauses (opens the Continue/Quit modal — same as Escape)
 	// rather than stopping outright; from idle it opens the starting-weapon picker (which
