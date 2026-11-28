@@ -57,7 +57,7 @@ export const ENEMY_TYPES: Record<EnemyKind, EnemyType> = {
 	// Homing air unit — no perch is safe.
 	flyer: {
 		health: 4, speed: 2.0, waveSpeedMul: 0.8, contactBase: 1, xp: 1,
-		width: 48, height: 80, spriteScale: 2, sprite: 'cyborg',
+		width: 40, height: 65, spriteScale: 2, sprite: 'cyborg',
 		behavior: 'flyer', gravity: false, patrol: false, separates: true, separatesVertically: true,
 		spawnY: 'air', altitude: 0.32, medkitDrop: 0.05
 	},
@@ -71,7 +71,7 @@ export const ENEMY_TYPES: Record<EnemyKind, EnemyType> = {
 	// Nimble rusher — closes then dashes; punishes standing still.
 	charger: {
 		health: 4, speed: 2.2, waveSpeedMul: 1.05, contactBase: 1, xp: 1,
-		width: 44, height: 76, spriteScale: 1.9, sprite: 'cyborg',
+		width: 60, height: 40, spriteScale: 1.9, sprite: 'cyborg',
 		behavior: 'charger', gravity: true, patrol: false, separates: true, separatesVertically: false,
 		spawnY: 'floor', cullable: true, medkitDrop: 0.05
 	},

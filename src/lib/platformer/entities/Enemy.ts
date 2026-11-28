@@ -1,4 +1,5 @@
 import { getSprite, hasSprite, lerpPos, type Bounds } from '../engine/utils'
+import { ART_VARIANTS, drawEnemyArt, enemyArt, type EnemyArt } from '../render/enemyArt'
 import { stepBody } from '../engine/physics'
 import { effectsStore, enemiesStore, projectilesStore, bombsStore } from '../pools'
 import { Effect } from './Effect'
@@ -112,6 +113,11 @@ export class Enemy {
 	attackAnim = 0 // frames left on a gadget's 'attack' animation (drone bomb-drop)
 	elite = false // milestone miniboss (see ELITE_* consts)
 	auraPhase = 0 // pulsing-aura clock for elites
+	// Generated art (render/enemyArt): which seeded look, walk-cycle clock, landing squash.
+	variant = Math.floor(Math.random() * ART_VARIANTS)
+	animPhase = 0
+	squash = 0
+	#art: EnemyArt | null | undefined // built on first draw; null = the kind keeps its sheet
 
 	constructor(
 		pos: { x: number; y: number },
@@ -187,7 +193,9 @@ export class Enemy {
 		else if (this.behavior === 'bomber') this.#updateBomber(canvas, deltaTime)
 		else {
 			this.velocity.x = this.#think(canvas, target, deltaTime) * this.speed
+			const wasGrounded = this.grounded
 			stepBody(this, platforms, canvas, deltaTime, { solid: false })
+			if (this.grounded && !wasGrounded) this.squash = 1
 		}
 		if (this.separates && grid) this.#separate(grid, deltaTime)
 
@@ -480,8 +488,18 @@ export class Enemy {
 			ctx.restore()
 		}
 
-		const scale = this.spriteScale
 		const winding = this.behavior === 'charger' && this.dashState === 'wind'
+		if (this.#art === undefined) this.#art = enemyArt(this.kind, this.variant)
+		if (this.#art) {
+			// Hit flash, or a blink while a charger winds up.
+			const bright = this.hitFlash > 0 || (winding && Math.floor(this.animPhase * 3) % 2 === 0)
+			drawEnemyArt(ctx, this.#art, this, x, y, bright)
+			if (this.maxHealth > 1 && this.health < this.maxHealth)
+				this.#drawHealthBar(ctx, x + this.width / 2, y - 6, this.width)
+			return
+		}
+
+		const scale = this.spriteScale
 		// All art faces right, so flip when facing left.
 		const flip = this.direction === 'left'
 
@@ -527,14 +545,13 @@ export class Enemy {
 		ctx.restore()
 
 		// Slim chip bar appears once an enemy has taken damage.
-		if (this.maxHealth > 1 && this.health < this.maxHealth) this.#drawHealthBar(ctx, x, topY)
+		if (this.maxHealth > 1 && this.health < this.maxHealth)
+			this.#drawHealthBar(ctx, x + this.width, topY - 2, this.width * 1.4) // sheets draw at 2×
 	}
 
-	#drawHealthBar(ctx: CanvasRenderingContext2D, x: number, y: number) {
-		const barW = this.width * 1.4 // ~70% of the 2× sprite width
+	#drawHealthBar(ctx: CanvasRenderingContext2D, cx: number, by: number, barW: number) {
 		const barH = 3
-		const bx = x + this.width - barW / 2 // centred
-		const by = y - 2
+		const bx = cx - barW / 2
 		const pct = Math.max(0, this.health / this.maxHealth)
 		ctx.save()
 		ctx.fillStyle = 'rgba(15, 23, 42, 0.75)' // slate-900 track
@@ -585,6 +602,10 @@ export class Enemy {
 	}
 
 	#animate(deltaTime: number) {
+		const flying = this.behavior === 'flyer' || this.behavior === 'bomber'
+		const moving = Math.abs(this.velocity.x) > 0.05
+		this.animPhase += deltaTime * (flying ? 0.09 : moving ? 0.11 : 0.04)
+		if (this.squash > 0) this.squash = Math.max(0, this.squash - 0.12 * deltaTime)
 		this.ticksCount += deltaTime
 		if (this.ticksCount > this.ticksPerFrame) {
 			this.ticksCount = 0

@@ -62,6 +62,7 @@ const SPAWN_FLASH_MS = 260 // burst on the pedestal when the next wave launches
 const INTERMISSION_MAGNET_MUL = 10 // pickup-radius boost during the rest so leftover gems get swept in
 const WEAPON_MILESTONE_LEVEL = 3 // grants a 2nd weapon (special pick, not the shop)
 const POWER_MILESTONE_LEVEL = 5 // grants a special power on the S key (special pick)
+const DEV_START_LEVEL = 20 // dev builds start each run here, with random picks
 const SHOP_SLOTS = 3 // weapon/power offers at the intermission shop
 const ITEM_SLOTS = 3 // passive-item offers on the shop's second board
 const ELITE_WAVE_INTERVAL = 5 // every Nth wave opens with a scaled-up elite miniboss
@@ -589,6 +590,18 @@ export class GameWorld {
 		}
 	}
 
+	// Level up to `level` through the normal pick flow (milestones included), choosing at random.
+	private levelUpRandomly(level: number) {
+		while (this.run.level < level) {
+			this.queueLevelUps(this.run.addXp(this.run.levelXpNeeded - this.run.levelXp))
+			while (this.levelUpOpen) {
+				const u = this.choices[Math.floor(Math.random() * this.choices.length)]
+				if (!u) return // nothing left to offer
+				this.chooseUpgrade(u)
+			}
+		}
+	}
+
 	// Apply the pick, then present the next queued level-up (if any) or resume play.
 	chooseUpgrade(u: Upgrade) {
 		if (!this.levelUpOpen || !u) return
@@ -861,6 +874,7 @@ export class GameWorld {
 					this.setArena(this.buildLayout(true))
 					this.placePlayerAtSpawn()
 				}
+				if (import.meta.env.DEV) this.levelUpRandomly(DEV_START_LEVEL)
 				this.showWaveBanner()
 				this.perf = null
 				if (stressCount()) {
